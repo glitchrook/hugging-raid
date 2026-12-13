@@ -4,14 +4,17 @@ The access lines must reach the container's stderr through the one configured
 handler, in the application's log format, with anything shaped like a Hub token
 replaced by [REDACTED]. Nothing reaches stdout.
 
-The entrypoint starts uvicorn with the access log on, on purpose: the
-application's logging setup points uvicorn's loggers at its one redacting
-handler on stderr, so the flag uvicorn would understand is simply not passed.
+By default ``HFRAID_ACCESS_LOG`` is ``quiet``: successful static-file requests
+and successful API GET/HEAD polls (such as ``GET /api/health``) are omitted,
+while failures and mutations stay. Setting ``HFRAID_ACCESS_LOG=full`` restores
+every access line.
 """
 
 from __future__ import annotations
 
 import re
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -29,6 +32,12 @@ ACCESS_LINE = re.compile(
     re.MULTILINE,
 )
 
+FAILURE_ACCESS_LINE = re.compile(
+    r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} INFO uvicorn\.access: "
+    r".+GET /api/missing\?token=\[REDACTED\] .+ 404$",
+    re.MULTILINE,
+)
+
 
 def _logs(docker: Docker, container: str) -> tuple[str, str]:
     completed = docker.run(["logs", container])
@@ -38,7 +47,10 @@ def _logs(docker: Docker, container: str) -> tuple[str, str]:
 
 def test_the_access_log_reaches_stderr_in_the_application_format(docker: Docker) -> None:
     port = docker.free_port()
-    container = docker.detached(ports={port: CONTAINER_PORT})
+    container = docker.detached(
+        env={"HFRAID_ACCESS_LOG": "full"},
+        ports={port: CONTAINER_PORT},
+    )
     docker.wait_for_health(port)
 
     stdout, stderr = _logs(docker, container)
@@ -47,9 +59,36 @@ def test_the_access_log_reaches_stderr_in_the_application_format(docker: Docker)
     assert stdout == "", "nothing may reach the container's stdout"
 
 
-def test_a_token_in_a_requested_path_never_appears_in_clear(docker: Docker) -> None:
+def test_the_default_quiet_access_log_hides_health_polls_and_keeps_failures(
+    docker: Docker,
+) -> None:
     port = docker.free_port()
     container = docker.detached(ports={port: CONTAINER_PORT})
+    docker.wait_for_health(port)
+
+    with pytest.raises(urllib.error.HTTPError) as raised:
+        urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/api/missing?token={FAKE_TOKEN}",
+            timeout=5,
+        )
+    try:
+        assert raised.value.code == 404
+    finally:
+        raised.value.close()
+
+    stdout, stderr = _logs(docker, container)
+    assert stdout == "", "nothing may reach the container's stdout"
+    assert not ACCESS_LINE.search(stderr), f"quiet mode should hide GET /api/health:\n{stderr}"
+    assert FAKE_TOKEN not in stderr
+    assert FAILURE_ACCESS_LINE.search(stderr), f"expected redacted 404 access line:\n{stderr}"
+
+
+def test_a_token_in_a_requested_path_never_appears_in_clear(docker: Docker) -> None:
+    port = docker.free_port()
+    container = docker.detached(
+        env={"HFRAID_ACCESS_LOG": "full"},
+        ports={port: CONTAINER_PORT},
+    )
     docker.wait_for_health(port)
 
     status, _, _ = docker.http_get(port, f"/models?token={FAKE_TOKEN}")
