@@ -1,0 +1,37 @@
+# Keep the build context to what the image is built from: backend/ and frontend/
+# sources plus their manifests. Everything else stays out, and so does every
+# secret and every cache.
+
+# Version control, CI, agent tooling
+.git
+.gitea
+.github
+.claude
+
+# Python: environments, caches, tests (not installed into the image)
+.venv
+**/__pycache__
+*.py[cod]
+backend/.mypy_cache
+backend/.pytest_cache
+backend/.ruff_cache
+backend/tests
+
+# Node: dependencies and previous builds (npm ci installs from the lockfile)
+**/node_modules
+frontend/dist
+
+# Local data and secrets
+.data
+.env
+.env.*
+
+# Not needed to build the image
+scripts
+unraid
+docs
+*.md
+.DS_Store
+Makefile
+.gitignore
+.dockerignore

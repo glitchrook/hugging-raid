@@ -1,0 +1,76 @@
+{
+  "_id": "6335b83a61655638745dd92b",
+  "author": "hf-internal-testing",
+  "config": {
+    "model_type": "bert"
+  },
+  "createdAt": "2022-09-29T15:22:34.000Z",
+  "disabled": false,
+  "downloads": 14686,
+  "gated": false,
+  "id": "org/card-list-model",
+  "lastModified": "2022-09-29T15:23:23.000Z",
+  "library_name": "transformers",
+  "likes": 0,
+  "mask_token": "[MASK]",
+  "modelId": "hf-internal-testing/tiny-random-bert-safetensors",
+  "private": false,
+  "safetensors": {
+    "parameters": {
+      "F32": 127463,
+      "BF16": 512
+    },
+    "total": 127975
+  },
+  "sha": "bd292ab7ea2501a25911efc4bbc2408792a6152d",
+  "siblings": [
+    {
+      "blobId": "3476589a58942b0e9ef94ae0efb29355707f95bb",
+      "rfilename": ".gitattributes",
+      "size": 1438
+    },
+    {
+      "blobId": "32ea13fc25cab49d3f6a034b5dda15d73c7e9751",
+      "rfilename": "config.json",
+      "size": 607
+    },
+    {
+      "blobId": "dea5e60dcba0b2526b2d2a7fc2285be141dc2d93",
+      "lfs": {
+        "pointerSize": 131,
+        "sha256": "e5486a0800a79d1d3031517082e7f6d6852a0f449bcbc5c3ea7b897b0046976f",
+        "size": 524633
+      },
+      "rfilename": "model.safetensors",
+      "size": 524633
+    }
+  ],
+  "spaces": [],
+  "tags": [
+    "transformers",
+    "safetensors",
+    "bert",
+    "endpoints_compatible",
+    "region:us"
+  ],
+  "transformersInfo": {
+    "auto_model": "AutoModel"
+  },
+  "usedStorage": 524633,
+  "cardData": {
+    "license": [
+      "apache-2.0",
+      "mit"
+    ],
+    "language": "en",
+    "datasets": [
+      "org/training-data",
+      "org/other-data"
+    ],
+    "base_model": [
+      "Qwen/Qwen2.5-0.5B",
+      "meta-llama/Meta-Llama-3.1-8B"
+    ]
+  },
+  "trendingScore": 12
+}

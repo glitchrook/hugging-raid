@@ -1,0 +1,30 @@
+[
+  {
+    "id": "org/model",
+    "pipeline_tag": "text-generation",
+    "library_name": "transformers",
+    "downloads": 1234,
+    "likes": 56,
+    "gated": "manual",
+    "lastModified": "2024-09-25T17:00:57.000Z",
+    "createdAt": "2024-08-14T09:15:30.000Z",
+    "tags": [
+      "transformers",
+      "safetensors",
+      "llama",
+      "text-generation",
+      "pytorch",
+      "conversational",
+      "en"
+    ],
+    "safetensors": {
+      "parameters": {
+        "BF16": 8030211248
+      },
+      "total": 8030211248
+    }
+  },
+  {
+    "id": "org/other"
+  }
+]

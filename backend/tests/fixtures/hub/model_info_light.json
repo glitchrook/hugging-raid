@@ -1,0 +1,49 @@
+{
+  "_id": "6335b83a61655638745dd92b",
+  "id": "hf-internal-testing/tiny-random-bert-safetensors",
+  "private": false,
+  "library_name": "transformers",
+  "tags": [
+    "transformers",
+    "safetensors",
+    "bert",
+    "endpoints_compatible",
+    "region:us"
+  ],
+  "downloads": 14216,
+  "likes": 0,
+  "modelId": "hf-internal-testing/tiny-random-bert-safetensors",
+  "author": "hf-internal-testing",
+  "sha": "bd292ab7ea2501a25911efc4bbc2408792a6152d",
+  "lastModified": "2022-09-29T15:23:23.000Z",
+  "gated": false,
+  "disabled": false,
+  "mask_token": "`<mask>`",
+  "config": {
+    "model_type": "bert"
+  },
+  "transformersInfo": {
+    "auto_model": "AutoModel"
+  },
+  "siblings": [
+    {
+      "rfilename": ".gitattributes"
+    },
+    {
+      "rfilename": "config.json"
+    },
+    {
+      "rfilename": "model.safetensors"
+    }
+  ],
+  "spaces": [],
+  "createdAt": "2022-09-29T15:22:34.000Z",
+  "safetensors": {
+    "parameters": {
+      "F32": 127463,
+      "I64": 512
+    },
+    "total": 127975
+  },
+  "usedStorage": 524633
+}

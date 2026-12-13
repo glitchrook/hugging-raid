@@ -1,0 +1,31 @@
+# hugging-raid: one service, one port. `docker compose up --build` works with no
+# .env file: every variable below has the same default as the entrypoint itself.
+services:
+  hugging-raid:
+    build:
+      context: .
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim-trixie}
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine}
+    image: ${IMAGE:-hugging-raid:dev}
+    container_name: hugging-raid
+    restart: unless-stopped
+    ports:
+      - "${HFRAID_PORT:-8080}:8080"
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      UMASK: "${UMASK:-022}"
+      HFRAID_ACCESS_LOG: "${HFRAID_ACCESS_LOG:-quiet}"
+      HFRAID_DOWNLOAD_WORKERS: "${HFRAID_DOWNLOAD_WORKERS:-4}"
+      # The one optional token source, and never a value in this file.
+      HF_TOKEN: "${HF_TOKEN:-}"
+    volumes:
+      - "${HFRAID_CONFIG_DIR:-./.data/config}:/config"
+      - "${HFRAID_MODELS_DIR:-./.data/models}:/models"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3

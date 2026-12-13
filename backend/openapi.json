@@ -1,0 +1,2662 @@
+{
+  "components": {
+    "schemas": {
+      "ArchivedFile": {
+        "description": "One archived file, with the hash this app computed locally (D4).",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "minimum": 0.0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "sha256"
+        ],
+        "title": "ArchivedFile",
+        "type": "object"
+      },
+      "CancelResponse": {
+        "description": "The body of ``POST /api/jobs/{repo_id}/cancel``.",
+        "properties": {
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancelling",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "status"
+        ],
+        "title": "CancelResponse",
+        "type": "object"
+      },
+      "CheckProgress": {
+        "description": "The body of both check routes: what a poll needs, and nothing else.\n\nA check is not a job: it has no event stream and no entry in the dock.",
+        "properties": {
+          "done": {
+            "minimum": 0.0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "failures": {
+            "minimum": 0.0,
+            "title": "Failures",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "running",
+          "done",
+          "total",
+          "failures"
+        ],
+        "title": "CheckProgress",
+        "type": "object"
+      },
+      "CheckRequest": {
+        "description": "The body of ``POST /api/updates/check`` (M5).\n\n``None`` means every complete archive; a list names the models to check.",
+        "properties": {
+          "dir_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dir Names"
+          }
+        },
+        "title": "CheckRequest",
+        "type": "object"
+      },
+      "DeleteResponse": {
+        "description": "The body of ``DELETE /api/models/{dir_name}``.",
+        "properties": {
+          "deleted": {
+            "enum": [
+              "incomplete",
+              "complete"
+            ],
+            "title": "Deleted",
+            "type": "string"
+          },
+          "dir_name": {
+            "title": "Dir Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dir_name",
+          "deleted"
+        ],
+        "title": "DeleteResponse",
+        "type": "object"
+      },
+      "EditsPutRequest": {
+        "description": "The body of ``PUT /api/models/{dir_name}/edits`` (D26).\n\n``None`` means \"not edited\" and an explicit empty list means \"show as\nunknown\". Text is stripped, blank text becomes ``None``, and list fields\nlose empty and duplicate items, so only what the owner meant is stored.",
+        "properties": {
+          "format": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "parameter_count": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameter Count"
+          },
+          "quantization": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantization"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "title": "EditsPutRequest",
+        "type": "object"
+      },
+      "EditsResponse": {
+        "description": "The body of the edits routes: what is stored, and which fields it sets.",
+        "properties": {
+          "edited_fields": {
+            "items": {
+              "enum": [
+                "format",
+                "quantization",
+                "runtime",
+                "license",
+                "parameter_count",
+                "tags"
+              ],
+              "type": "string"
+            },
+            "title": "Edited Fields",
+            "type": "array"
+          },
+          "edits": {
+            "$ref": "#/components/schemas/UserEdits"
+          }
+        },
+        "required": [
+          "edits",
+          "edited_fields"
+        ],
+        "title": "EditsResponse",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "description": "The inner object of every error response.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "description": "The complete body of every error response.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "The body of ``GET /api/health``.",
+        "properties": {
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "HubBlock": {
+        "description": "What the Hub said about the model at archive time, captured once (MILESTONES.md \u00a73).",
+        "properties": {
+          "card": {
+            "additionalProperties": true,
+            "title": "Card",
+            "type": "object"
+          },
+          "gated": {
+            "default": false,
+            "title": "Gated",
+            "type": "boolean"
+          },
+          "library_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Name"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "pipeline_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Tag"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "title": "HubBlock",
+        "type": "object"
+      },
+      "HubCard": {
+        "description": "The model-card facts the model page shows (D24).",
+        "properties": {
+          "base_model": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Base Model",
+            "type": "array"
+          },
+          "datasets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Datasets",
+            "type": "array"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "license": {
+            "items": {
+              "type": "string"
+            },
+            "title": "License",
+            "type": "array"
+          }
+        },
+        "title": "HubCard",
+        "type": "object"
+      },
+      "HubSafetensors": {
+        "description": "The Hub's safetensors summary, or an empty one when it sent nothing.",
+        "properties": {
+          "parameters": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Parameters",
+            "type": "object"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "title": "HubSafetensors",
+        "type": "object"
+      },
+      "HubSearchModel": {
+        "description": "One model the Hub found for a search, as the Add screen shows it.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "downloads": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloads"
+          },
+          "gated": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "manual"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gated"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Modified"
+          },
+          "library_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Name"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes"
+          },
+          "parameter_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameter Count"
+          },
+          "pipeline_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Tag"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "repo_id"
+        ],
+        "title": "HubSearchModel",
+        "type": "object"
+      },
+      "JobDone": {
+        "description": "The last frame of a job's event stream: how it ended.",
+        "properties": {
+          "dir_name": {
+            "title": "Dir Name",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "outcome": {
+            "enum": [
+              "complete",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "dir_name",
+          "outcome"
+        ],
+        "title": "JobDone",
+        "type": "object"
+      },
+      "JobFile": {
+        "description": "One selected file as a running job shows it. Live only, never persisted.\n\n``status`` is the persisted word (pending, downloaded, done) and changes\nonly when a whole file has arrived. While several files download at once\n(D5), ``in_flight`` and ``received`` say which ones are arriving now and\nhow much of each is there (owner, 2026-12-09: the list could not tell a\nwaiting file from one that was being downloaded).",
+        "properties": {
+          "expected_size": {
+            "minimum": 0.0,
+            "title": "Expected Size",
+            "type": "integer"
+          },
+          "in_flight": {
+            "default": false,
+            "title": "In Flight",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "received": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Received",
+            "type": "integer"
+          },
+          "status": {
+            "default": "pending",
+            "enum": [
+              "pending",
+              "downloaded",
+              "done"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "expected_size"
+        ],
+        "title": "JobFile",
+        "type": "object"
+      },
+      "JobView": {
+        "description": "One archive job, live or persisted, as the UI shows it.\n\n``requested_revision``, ``revision``, ``is_update`` and ``selected_files``\ncome from the persisted job state, so a retry can re-request exactly what\nthe job was started with (M4-6). While a job runs without a state file they\nare unknown and read ``None``, ``None``, ``False`` and ``[]``.",
+        "properties": {
+          "bytes_done": {
+            "default": 0,
+            "title": "Bytes Done",
+            "type": "integer"
+          },
+          "bytes_total": {
+            "default": 0,
+            "title": "Bytes Total",
+            "type": "integer"
+          },
+          "current_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current File"
+          },
+          "current_file_bytes": {
+            "default": 0,
+            "title": "Current File Bytes",
+            "type": "integer"
+          },
+          "current_file_total": {
+            "default": 0,
+            "title": "Current File Total",
+            "type": "integer"
+          },
+          "dir_name": {
+            "title": "Dir Name",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/JobFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "files_done": {
+            "default": 0,
+            "title": "Files Done",
+            "type": "integer"
+          },
+          "files_total": {
+            "default": 0,
+            "title": "Files Total",
+            "type": "integer"
+          },
+          "is_update": {
+            "default": false,
+            "title": "Is Update",
+            "type": "boolean"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "requested_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Revision"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "running": {
+            "default": false,
+            "title": "Running",
+            "type": "boolean"
+          },
+          "selected_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Files",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "in_progress",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "dir_name",
+          "status"
+        ],
+        "title": "JobView",
+        "type": "object"
+      },
+      "ModelCard": {
+        "description": "One card of the Library screen: every field MILESTONES.md \u00a74 names.\n\n``format``, ``quantization`` and ``runtime`` are derived on every read and\nnever stored (D7); an empty list means \"unknown\", so the same placeholder\nserves an incomplete model and a complete one without a signal. The hub\nfields are the ones captured at archive time; ``license``, ``tags`` and\n``parameter_count`` are None/empty when the model is not complete or the\narchive predates the metadata.",
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "dir_name": {
+            "title": "Dir Name",
+            "type": "string"
+          },
+          "edited_fields": {
+            "items": {
+              "enum": [
+                "format",
+                "quantization",
+                "runtime",
+                "license",
+                "parameter_count",
+                "tags"
+              ],
+              "type": "string"
+            },
+            "title": "Edited Fields",
+            "type": "array"
+          },
+          "edits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserEdits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "format": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Format",
+            "type": "array"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "parameter_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameter Count"
+          },
+          "partial": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial"
+          },
+          "quantization": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quantization",
+            "type": "array"
+          },
+          "repo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Id"
+          },
+          "requested_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Revision"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "runtime": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Runtime",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "in_progress",
+              "incomplete"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "total_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Size"
+          },
+          "update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "dir_name",
+          "state"
+        ],
+        "title": "ModelCard",
+        "type": "object"
+      },
+      "ModelDetail": {
+        "description": "One model in full, as the Detail screen needs it (section 4).\n\nThe manifest fields are present exactly when the state is complete; the\njob is present when the model is not complete and a job state exists.",
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "dir_name": {
+            "title": "Dir Name",
+            "type": "string"
+          },
+          "edited_fields": {
+            "items": {
+              "enum": [
+                "format",
+                "quantization",
+                "runtime",
+                "license",
+                "parameter_count",
+                "tags"
+              ],
+              "type": "string"
+            },
+            "title": "Edited Fields",
+            "type": "array"
+          },
+          "edits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserEdits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ArchivedFile"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "format": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Format",
+            "type": "array"
+          },
+          "hub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HubBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "parameter_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameter Count"
+          },
+          "partial": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "quantization": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quantization",
+            "type": "array"
+          },
+          "repo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Id"
+          },
+          "requested_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Revision"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "runtime": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Runtime",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "in_progress",
+              "incomplete"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Size"
+          },
+          "update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "upstream_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UpstreamFile"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream Files"
+          }
+        },
+        "required": [
+          "dir_name",
+          "state",
+          "path"
+        ],
+        "title": "ModelDetail",
+        "type": "object"
+      },
+      "ModelsResponse": {
+        "description": "The body of ``GET /api/models``: the whole library, one scan.",
+        "properties": {
+          "free_space": {
+            "title": "Free Space",
+            "type": "integer"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCard"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "total_space": {
+            "title": "Total Space",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "models",
+          "skipped",
+          "free_space",
+          "total_space"
+        ],
+        "title": "ModelsResponse",
+        "type": "object"
+      },
+      "PrepareFile": {
+        "description": "One file the Hub lists for a repository, before anything is archived.",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size": {
+            "minimum": 0.0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size"
+        ],
+        "title": "PrepareFile",
+        "type": "object"
+      },
+      "PrepareRequest": {
+        "description": "The body of ``POST /api/models/prepare``: step 1, parse the input.\n\n``revision`` is None when the owner did not name one, so a revision the\nURL itself carried can still win.",
+        "properties": {
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "title": "PrepareRequest",
+        "type": "object"
+      },
+      "PrepareResponse": {
+        "description": "Steps 2 and 3, plus the model page's descriptive Hub fields.",
+        "properties": {
+          "already_archived": {
+            "title": "Already Archived",
+            "type": "boolean"
+          },
+          "archived_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived Revision"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HubCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "downloads": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloads"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PrepareFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "free_space": {
+            "title": "Free Space",
+            "type": "integer"
+          },
+          "gated": {
+            "title": "Gated",
+            "type": "boolean"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Modified"
+          },
+          "library_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Name"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes"
+          },
+          "pipeline_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Tag"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "requested_revision": {
+            "title": "Requested Revision",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "safetensors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HubSafetensors"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "trending_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trending Score"
+          }
+        },
+        "required": [
+          "repo_id",
+          "requested_revision",
+          "revision",
+          "files",
+          "gated",
+          "already_archived",
+          "free_space"
+        ],
+        "title": "PrepareResponse",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "description": "The body of ``GET /api/hub/search``: models only.",
+        "properties": {
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/HubSearchModel"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "title": "SearchResponse",
+        "type": "object"
+      },
+      "StartRequest": {
+        "description": "The body of ``POST /api/models``: steps 1 to 4 (None selection means all files).",
+        "properties": {
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "selected_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Files"
+          }
+        },
+        "required": [
+          "repo_id"
+        ],
+        "title": "StartRequest",
+        "type": "object"
+      },
+      "StartResponse": {
+        "description": "The body of a started job (HTTP 202).",
+        "properties": {
+          "dir_name": {
+            "title": "Dir Name",
+            "type": "string"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "in_progress",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "dir_name",
+          "status"
+        ],
+        "title": "StartResponse",
+        "type": "object"
+      },
+      "ToolBlock": {
+        "description": "Which tools wrote this manifest.",
+        "properties": {
+          "huggingface_hub": {
+            "title": "Huggingface Hub",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "huggingface_hub"
+        ],
+        "title": "ToolBlock",
+        "type": "object"
+      },
+      "UpdateRecord": {
+        "description": "What one check found about one model's upstream (MILESTONES.md \u00a74).\n\n``status`` says what the check concluded; the four facts after it are the\nprevious answer's whenever a failure kept it (D28). ``error`` is a short\nmachine-readable reason, never a Hub sentence, so a token the Hub echoed\ncannot reach the API through it.",
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "downloads": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloads"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Modified"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes"
+          },
+          "requested_revision": {
+            "title": "Requested Revision",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "update_available",
+              "gone",
+              "rate_limited",
+              "unreachable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "upstream_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream Revision"
+          }
+        },
+        "required": [
+          "status",
+          "checked_at",
+          "requested_revision"
+        ],
+        "title": "UpdateRecord",
+        "type": "object"
+      },
+      "UpdateRequest": {
+        "description": "The body of ``POST /api/models/{dir_name}/update`` (M2).\n\n``revision`` defaults to ``main``; None ``selected_files`` means every file\nat that revision. The repository id itself is never taken from this body:\nit comes from the manifest of the directory being updated.",
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "selected_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Files"
+          }
+        },
+        "title": "UpdateRequest",
+        "type": "object"
+      },
+      "UpstreamFile": {
+        "description": "One file as the Hub reported it at the pinned revision.",
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "minimum": 0.0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size"
+        ],
+        "title": "UpstreamFile",
+        "type": "object"
+      },
+      "UserEdits": {
+        "description": "What the owner says a model's \u00a74 fields are.\n\n``None`` means \"not edited\", so the derived or captured value is shown.\nAn explicit empty list means \"show as unknown\".",
+        "properties": {
+          "format": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "parameter_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameter Count"
+          },
+          "quantization": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantization"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "title": "UserEdits",
+        "type": "object"
+      },
+      "VerifyResponse": {
+        "description": "The body of ``POST /api/models/{dir_name}/verify``.\n\n``report`` is the verify module's own result; its shape belongs to\n``archive/verify.py``, which arrives with the rest of M1.",
+        "properties": {
+          "dir_name": {
+            "title": "Dir Name",
+            "type": "string"
+          },
+          "report": {
+            "additionalProperties": true,
+            "title": "Report",
+            "type": "object"
+          }
+        },
+        "required": [
+          "dir_name"
+        ],
+        "title": "VerifyResponse",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "summary": "An archival copy of Hugging Face models on local disk, with a small web UI.",
+    "title": "hugging-raid",
+    "version": "0.1.0.dev0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "description": "Liveness, with the application version so the UI can show it.",
+        "operationId": "read_health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "One error shape for every failure."
+          }
+        },
+        "summary": "Read Health"
+      }
+    },
+    "/api/hub/search": {
+      "get": {
+        "description": "Search the Hub for models: the Add screen's search box (M2).",
+        "operationId": "search_models_api_hub_search_get",
+        "parameters": [
+          {
+            "description": "The text to search model ids and names for.",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "The text to search model ids and names for.",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 500,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Search Models"
+      }
+    },
+    "/api/jobs/{repo_id}": {
+      "get": {
+        "description": "One job: live progress while it runs, the persisted state afterwards.",
+        "operationId": "job_status_api_jobs__repo_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Job Status"
+      }
+    },
+    "/api/jobs/{repo_id}/cancel": {
+      "post": {
+        "description": "Cancel the job: a running one stops at its next progress tick.",
+        "operationId": "cancel_job_api_jobs__repo_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Cancel Job"
+      }
+    },
+    "/api/jobs/{repo_id}/events": {
+      "get": {
+        "description": "One job as server-sent events, from connect until it is over.\n\nThe frames are polled from ``JobManager.job_view`` \u2014 no new plumbing (D11).\nA stream opened on a finished archive that has no job gets ``done`` and\ncloses at once.",
+        "operationId": "job_events_api_jobs__repo_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDone"
+                }
+              },
+              "text/event-stream": {}
+            },
+            "description": "text/event-stream: `event: job` frames whose data is the JobView JSON, a final `event: done` frame whose data is JobDone, and `: keep-alive` comments while nothing changes."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Job Events"
+      }
+    },
+    "/api/models": {
+      "get": {
+        "description": "The library, from the scan's copies under ``/config`` (D29).\n\n``scan=true``, the default, reads the archive root first and makes the\ncopies say exactly what is there; the UI asks for that only when the\nowner does. Otherwise the copies answer, and they are read again if there\nare none at all (the first start after the upgrade). Every card carries\nthe derived fields of section 4 and the listing says how much room is\nleft on the archive.",
+        "operationId": "list_models_api_models_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scan",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Scan",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "List Models"
+      },
+      "post": {
+        "description": "Steps 2 to 6: start the job, or refuse with 409 when archived or running.",
+        "operationId": "start_model_api_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Start Model"
+      }
+    },
+    "/api/models/prepare": {
+      "post": {
+        "description": "Steps 1 to 3: parse, resolve the sha, list the files, refuse the impossible.",
+        "operationId": "prepare_model_api_models_prepare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Prepare Model"
+      }
+    },
+    "/api/models/{dir_name}": {
+      "delete": {
+        "description": "Remove an entry and its job state: incomplete or complete (M2).\n\nThis is the owner's explicit action (rule 4), which is why a finished\narchive may be deleted too. A model with a running job is 409: cancel it\nfirst. A symlinked entry loses the link itself, never its target (rule 1).",
+        "operationId": "delete_model_api_models__dir_name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dir_name",
+            "required": true,
+            "schema": {
+              "title": "Dir Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Delete Model"
+      },
+      "get": {
+        "description": "One model in full: the manifest when complete, the job when not.",
+        "operationId": "model_detail_api_models__dir_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dir_name",
+            "required": true,
+            "schema": {
+              "title": "Dir Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Model Detail"
+      }
+    },
+    "/api/models/{dir_name}/edits": {
+      "delete": {
+        "description": "Drop the owner's answers; idempotent when there are none (D26).\n\nDeleting the edits never touches the model directory, and deleting a\nmodel deletes its edits file with it.",
+        "operationId": "delete_model_edits_api_models__dir_name__edits_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dir_name",
+            "required": true,
+            "schema": {
+              "title": "Dir Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Delete Model Edits"
+      },
+      "put": {
+        "description": "Save the owner's answers for the \u00a74 fields of one archived model (D26).\n\nThe model directory is only read, never written: the manifest is the\nsource of truth (rule 2) and a finished archive does not change (rule 4).\nThe answers go to one JSON file under ``/config/edits``, and the read\npaths overlay them on the derived values.",
+        "operationId": "put_model_edits_api_models__dir_name__edits_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dir_name",
+            "required": true,
+            "schema": {
+              "title": "Dir Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditsPutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Put Model Edits"
+      }
+    },
+    "/api/models/{dir_name}/update": {
+      "post": {
+        "description": "Update a finished archive explicitly (M2, D6).\n\nThe repository id comes from the directory's manifest, never from the body,\nso nothing is updated by accident. Files that disappeared upstream stay on\ndisk; the new manifest is written last, atomically, as always.",
+        "operationId": "update_model_api_models__dir_name__update_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dir_name",
+            "required": true,
+            "schema": {
+              "title": "Dir Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Update Model"
+      }
+    },
+    "/api/models/{dir_name}/verify": {
+      "post": {
+        "description": "Re-hash a complete model against its manifest (``archive/verify``).\n\nThe verify module is a parallel M1 deliverable; the import stays\ndefensive so a tree where it is still missing answers 501 instead of\nguessing. The report is the verify module's own Pydantic result.",
+        "operationId": "verify_model_api_models__dir_name__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dir_name",
+            "required": true,
+            "schema": {
+              "title": "Dir Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "summary": "Verify Model"
+      }
+    },
+    "/api/updates/check": {
+      "get": {
+        "description": "The check's own progress, for polling: no stream, no job entry.",
+        "operationId": "check_updates_progress_api_updates_check_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckProgress"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Check Updates Progress"
+      },
+      "post": {
+        "description": "Queue one upstream check of every complete archive, or of the named ones.\n\nThe check is not a job: it runs as one task inside the manager, never in\nthe job registry, and its progress is polled. Nothing under the models\nroot is touched (D28); the answers land under ``/config/updates``.",
+        "operationId": "check_updates_api_updates_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckProgress"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Check Updates"
+      }
+    }
+  }
+}

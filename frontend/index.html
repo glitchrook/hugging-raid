@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png" />
+    <title>Hugging Raid</title>
+    <script>
+      // The theme is decided before the first paint: the stored choice, else the
+      // system setting. theme.ts owns the choice from here on.
+      (() => {
+        let stored = null;
+        try {
+          stored = localStorage.getItem("hugging-raid.theme");
+        } catch {
+          // Storage refused: the system setting decides.
+        }
+        const theme =
+          stored === "dark" || stored === "light"
+            ? stored
+            : typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

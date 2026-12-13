@@ -1,0 +1,75 @@
+[build-system]
+# Pinned: every environment then builds the wheel with the same backend.
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hugging-raid"
+version = "0.1.0.dev0"
+description = "Keeps an archival copy of Hugging Face models on local disk and shows what is archived in a small web UI."
+requires-python = ">=3.12"
+dependencies = [
+    # A range says what the code is written against. backend/requirements.txt says what is installed.
+    "fastapi>=0.165",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16",
+    "uvicorn>=0.54",
+    # Pinned exactly. Every Hub call goes through this version (MILESTONES.md, D1).
+    "huggingface_hub==2.4.0",
+]
+
+[project.optional-dependencies]
+# backend/requirements-dev.txt pins these as well.
+dev = [
+    "httpx>=0.28", # FastAPI's TestClient talks to the app through httpx
+    "mypy>=2.4",
+    "pytest>=9.2",
+    "ruff>=0.17",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hugging_raid"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import order
+    "UP",  # pyupgrade
+    "B",   # bugbear
+    "C4",  # comprehensions
+    "SIM", # simplify
+    "RUF", # ruff's own rules
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["hugging_raid"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Integration, image and e2e tests run only through their own make targets.
+addopts = "-ra --strict-markers --strict-config -m 'not integration and not image and not e2e'"
+markers = [
+    "integration: contacts the Hub. Runs only through make test-integration.",
+    "image: needs Docker and a built image. Runs only through make test-image.",
+    "e2e: deploys the image and lets its container contact the Hub. Runs through make test-e2e.",
+    "needs_non_root: produces a refusal by removing permission bits, which root ignores. Skipped as root.",
+    "needs_local_daemon: publishes a port or bind-mounts a path, so the Docker daemon must be on this machine. Skipped when HFRAID_LOCAL_DAEMON=0.",
+]
+xfail_strict = true
+filterwarnings = [
+    "error", # a warning is a defect until someone shows otherwise
+]
