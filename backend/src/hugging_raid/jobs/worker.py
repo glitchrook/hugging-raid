@@ -33,7 +33,7 @@ byte-level progress, so per-byte progress lives in memory
 cancellation — which are the only moments a restart can act on anyway. That
 keeps progress across a restart without thrashing the disk on every chunk.
 
-A failed or cancelled job never leaves a manifest: the model stays
+A failed or paused job never leaves a manifest: the model stays
 ``incomplete``, keeps its partial files and job state, and is resumable.
 
 **The update check (M5).** ``check_updates`` is not a job: one task, no job
@@ -55,12 +55,19 @@ import shutil
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Final, Literal, Protocol, cast
 
 import hugging_raid
 from hugging_raid.archive.detail_cache import ensure_incomplete_copy, refresh_detail_cache
+from hugging_raid.archive.download_hours import (
+    DownloadHours,
+    download_hours_path,
+    local_zone,
+    read_download_hours,
+)
 from hugging_raid.archive.manifest import (
     MANIFEST_NAME,
     ArchivedFile,
@@ -97,9 +104,11 @@ from hugging_raid.hub.contract import (
 )
 from hugging_raid.jobs.state import (
     JOB_STATE_SUFFIX,
+    WAITING_STATUSES,
     HashCacheEntry,
     JobFile,
     JobState,
+    JobStatusName,
     SelectedFile,
     jobs_dir,
     new_job_state,
@@ -126,8 +135,28 @@ SHUTDOWN_GRACE_SECONDS: Final = 5.0
 _HASH_CHUNK: Final = 1024 * 1024
 #: The pause between two Hub calls of one update check (M5).
 CHECK_PAUSE_SECONDS: Final = 0.5
+#: How often the clock is consulted for the download hours (D31) when no
+#: boundary of the window is near. A boundary is met to the second: the wait
+#: is cut short at the window's next edge, and never lasts less than a second.
+SCHEDULE_TICK_SECONDS: Final = 60.0
+SCHEDULE_MIN_SLEEP_SECONDS: Final = 1.0
+#: The clock, injectable so tests sit inside or outside the window.
+Clock = Callable[[], datetime]
 
 logger = logging.getLogger(__name__)
+
+
+def _system_clock() -> datetime:
+    """The clock, with its zone: what the download hours are read against."""
+    return datetime.now().astimezone()
+
+
+def _aware_clock(clock: Clock) -> Clock:
+    def now() -> datetime:
+        moment = clock()
+        return moment if moment.tzinfo is not None else moment.astimezone()
+
+    return now
 
 
 def _short_revision(revision: str) -> str:
@@ -138,6 +167,11 @@ def _short_revision(revision: str) -> str:
 def _job_kind(state: JobState) -> str:
     """``update`` or ``archive``, the kind of line a job writes."""
     return "update" if state.is_update else "archive"
+
+
+def _files_arrived(state: JobState) -> int:
+    """The selected files whose bytes are on disk, hashed or not yet."""
+    return sum(1 for entry in state.selected_files if entry.status in ("downloaded", "done"))
 
 
 def _files_done(state: JobState) -> int:
@@ -286,7 +320,7 @@ class JobView:
 
     repo_id: str
     dir_name: str
-    status: Literal["in_progress", "failed", "cancelled"]
+    status: JobStatusName
     error: str | None
     running: bool
     files_done: int
@@ -306,6 +340,9 @@ class JobView:
     is_update: bool = False
     #: The selected files' paths, exactly what a retry sends back.
     selected_files: list[str] = field(default_factory=list)
+    #: True for a job started with "Start now" (D31): it runs outside the
+    #: download hours until it ends.
+    override_schedule: bool = False
 
 
 @dataclass
@@ -425,8 +462,12 @@ class JobManager:
         *,
         sleeper: Sleeper | None = None,
         disk_usage: DiskUsageProbe | None = None,
+        clock: Clock | None = None,
     ) -> None:
         self.settings = settings
+        # A test's clock may answer a naive time: it is read as the system's.
+        self._clock: Clock = _aware_clock(clock) if clock is not None else _system_clock
+        self._zone = local_zone()[0]
         self._client_factory = client_factory
         self._client: HubClient | None = None
         self._sleeper: Sleeper = sleeper if sleeper is not None else asyncio.sleep
@@ -434,6 +475,9 @@ class JobManager:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._progress: dict[str, JobProgress] = {}
         self._cancel_requested: set[str] = set()
+        # The status a stop in flight ends with, when it is not ``paused``:
+        # ``suspended`` when the download hours ended under a running job.
+        self._stop_as: dict[str, JobStatusName] = {}
         # Counts the aborts, so a download stopped by another job's pause is
         # told apart from a failure.
         self._abort_generation = 0
@@ -540,7 +584,7 @@ class JobManager:
             # The library knows this model from now on, before its directory exists
             # (D29): its row needs no scan of the archive root.
             ensure_incomplete_copy(self.settings.config_dir, model_dir_name(repo_id))
-            self._spawn(repo_id, state)
+            self._launch(repo_id, state)
             return state
 
     # ------------------------------------------------------------------ update
@@ -597,25 +641,41 @@ class JobManager:
             # The library knows this model from now on, before its directory exists
             # (D29): its row needs no scan of the archive root.
             ensure_incomplete_copy(self.settings.config_dir, model_dir_name(repo_id))
-            self._spawn(repo_id, state)
+            self._launch(repo_id, state)
             return state
 
     # ------------------------------------------------------------------- cancel
 
-    async def cancel(self, repo_id: str) -> Literal["cancelling", "cancelled", "failed"]:
-        """Stop the job for *repo_id*. A running task stops at its next progress tick."""
+    async def cancel(self, repo_id: str) -> Literal["cancelling", "paused", "failed"]:
+        """Stop the job for *repo_id*. A running task stops at its next progress tick.
+
+        A job that waits for the download hours has nothing to stop: it becomes
+        ``paused`` on the spot, and only the owner resumes it (D31).
+        """
         task = self._tasks.get(repo_id)
         if task is not None and not task.done():
+            self._stop_as[repo_id] = "paused"
             self._cancel_requested.add(repo_id)
             self._abort_downloads()
             return "cancelling"
         state = read_job_state(state_path(self.settings.config_dir, repo_id))
         if state is None:
             raise JobNotFound(f"no job exists for {repo_id}")
+        if state.status in WAITING_STATUSES:
+            state.status = "paused"
+            state.error = "paused by the owner"
+            state.override_schedule = False
+            self._persist(state)
+            logger.warning(
+                "%s job paused while it waited for the download hours: repository=%s",
+                _job_kind(state),
+                repo_id,
+            )
+            return "paused"
         if state.status == "in_progress":
             # A crashed job nobody resumed: the owner still gets to cancel it.
-            state.status = "cancelled"
-            state.error = "cancelled before the job was resumed"
+            state.status = "paused"
+            state.error = "paused before the job was resumed"
             self._persist(state)
             logger.warning(
                 "%s job cancelled: repository=%s, revision=%s, files done=%d, files total=%d",
@@ -625,7 +685,9 @@ class JobManager:
                 _files_done(state),
                 len(state.selected_files),
             )
-        return state.status
+        # ``in_progress`` and the waiting statuses were turned into ``paused``
+        # above, so what is left is paused or failed.
+        return "failed" if state.status == "failed" else "paused"
 
     # -------------------------------------------------------------------- views
 
@@ -667,6 +729,7 @@ class JobManager:
         requested_revision: str | None = None
         revision: str | None = None
         is_update = False
+        override_schedule = False
         selected_files: list[str] = []
         if state is not None:
             files_total = len(state.selected_files)
@@ -696,6 +759,7 @@ class JobManager:
             requested_revision = state.requested_revision
             revision = state.revision
             is_update = state.is_update
+            override_schedule = state.override_schedule
             selected_files = [entry.path for entry in state.selected_files]
         elif progress is not None:
             files_total, files_done = progress.files_total, progress.files_done
@@ -705,9 +769,7 @@ class JobManager:
             files_total, files_done = 0, 0
             bytes_total, bytes_done = 0, 0
             files = []
-        status: Literal["in_progress", "failed", "cancelled"] = (
-            "in_progress" if running or state is None else state.status
-        )
+        status: JobStatusName = "in_progress" if running or state is None else state.status
         error = None if state is None else state.error
         view = JobView(
             repo_id=repo_id,
@@ -724,6 +786,7 @@ class JobManager:
             revision=revision,
             is_update=is_update,
             selected_files=selected_files,
+            override_schedule=override_schedule,
         )
         if running and progress is not None:
             view.current_file = progress.current_file
@@ -937,6 +1000,9 @@ class JobManager:
         race between step 9's manifest write and the state removal; the
         manifest won, so the state file goes. An Update job is the exception:
         its directory is *supposed* to have the old manifest, so it resumes.
+        Outside the download hours nothing begins: the job is written down as
+        ``scheduled`` or ``suspended`` and the clock loop starts it when the
+        window opens (D31).
         """
         async with self._lock:
             resumed = 0
@@ -944,6 +1010,7 @@ class JobManager:
                 candidates = sorted(jobs_dir(self.settings.config_dir).iterdir())
             except OSError:
                 return 0
+            opened = self._window_open()
             for candidate in candidates:
                 if candidate.name.startswith(".") or candidate.suffix != JOB_STATE_SUFFIX:
                     continue
@@ -952,19 +1019,21 @@ class JobManager:
                     continue
                 if self.is_running(state.repo_id):
                     continue
-                try:
-                    model_dir = (
-                        self.settings.models_root / model_dir_name(state.repo_id)
-                    ).resolve()
-                    model_dir.relative_to(self.settings.models_root.resolve())
-                except (InvalidRepoId, ValueError, OSError):
-                    continue  # not a state this app can act on; leave it for the owner
-                if read_manifest(model_dir) is not None and not state.is_update:
-                    candidate.unlink(missing_ok=True)
+                if not self._resumable(state, candidate):
                     continue
-                try:
-                    model_dir.mkdir(parents=True, exist_ok=True)
-                except OSError:
+                if not opened:
+                    # Outside the download hours nothing begins (D31): the job
+                    # waits, and has arrived nothing or something.
+                    state.override_schedule = False
+                    state.status = "suspended" if _files_arrived(state) > 0 else "scheduled"
+                    state.error = "waiting for the download hours to open"
+                    self._persist(state)
+                    logger.info(
+                        "%s job %s at start: repository=%s, the download hours are closed",
+                        _job_kind(state),
+                        state.status,
+                        state.repo_id,
+                    )
                     continue
                 logger.info(
                     "resumed job: repository=%s, revision=%s, files done=%d, files total=%d",
@@ -977,6 +1046,65 @@ class JobManager:
                 self._spawn(state.repo_id, state)
                 resumed += 1
             return resumed
+
+    def _resumable(self, state: JobState, candidate: Path) -> bool:
+        """May this job state be acted on? False leaves the file as it is.
+
+        A stale state whose model already has a manifest lost the race between
+        step 9's manifest write and the state removal; the manifest won, so
+        the state file goes. An Update job is the exception: its directory is
+        *supposed* to have the old manifest, so it is kept.
+        """
+        try:
+            model_dir = (self.settings.models_root / model_dir_name(state.repo_id)).resolve()
+            model_dir.relative_to(self.settings.models_root.resolve())
+        except (InvalidRepoId, ValueError, OSError):
+            return False  # not a state this app can act on; leave it for the owner
+        if read_manifest(model_dir) is not None and not state.is_update:
+            candidate.unlink(missing_ok=True)
+            return False
+        try:
+            model_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return False
+        return True
+
+    async def _resume_waiting(self, statuses: tuple[str, ...]) -> int:
+        """Start every job whose status is among *statuses*; the window is open.
+
+        Shares the lock with the caller. A job that cannot be acted on is left
+        as it is, for the next tick or the owner.
+        """
+        resumed = 0
+        try:
+            candidates = sorted(jobs_dir(self.settings.config_dir).iterdir())
+        except OSError:
+            return 0
+        for candidate in candidates:
+            if candidate.name.startswith(".") or candidate.suffix != JOB_STATE_SUFFIX:
+                continue
+            state = read_job_state(candidate)
+            if state is None or state.status not in statuses:
+                continue
+            if self.is_running(state.repo_id):
+                continue
+            if not self._resumable(state, candidate):
+                continue
+            state.status = "in_progress"
+            state.error = None
+            self._persist(state)
+            logger.info(
+                "resumed job: repository=%s, revision=%s, files done=%d, files total=%d; "
+                "the download hours are open",
+                state.repo_id,
+                _short_revision(state.revision),
+                _files_done(state),
+                len(state.selected_files),
+            )
+            ensure_incomplete_copy(self.settings.config_dir, model_dir_name(state.repo_id))
+            self._spawn(state.repo_id, state)
+            resumed += 1
+        return resumed
 
     async def shutdown(self) -> None:
         """Stop every task cleanly: ask first (the cancel flag), then cancel.
@@ -1087,7 +1215,7 @@ class JobManager:
             )
 
     def _carry_over_resume(self, state: JobState) -> None:
-        """Keep the finished files of a failed or cancelled job of the same revision.
+        """Keep the finished files of a failed or paused job of the same revision.
 
         Every carried hash entry is re-validated against the disk (size and
         mtime) before the new job trusts it, so a stale entry is only ever
@@ -1098,7 +1226,7 @@ class JobManager:
             # The state file is reached through the directory name, which does
             # not identify the repository: hashes never cross repositories.
             return
-        if old.status not in ("failed", "cancelled"):
+        if old.status not in ("failed", "paused", *WAITING_STATUSES):
             return
         done = {entry.path for entry in old.selected_files if entry.status == "done"}
         for entry in state.selected_files:
@@ -1119,6 +1247,143 @@ class JobManager:
                 f"not enough space on {self.settings.models_root}: the selection needs "
                 f"{needed} bytes plus a {margin}-byte margin, and only {free} are free"
             )
+
+    def _launch(self, repo_id: str, state: JobState) -> None:
+        """Start a prepared job now, or leave it ``scheduled`` (D31).
+
+        Inside the download hours, or when the owner asked for "Start now",
+        the task starts at once. Outside them the job is only written down:
+        nothing of it is fetched until the window opens, when the clock loop
+        starts it by itself. The owner is told when by the job's view.
+        """
+        if state.override_schedule or self._window_open():
+            self._spawn(repo_id, state)
+            return
+        state.status = "scheduled"
+        state.error = "waiting for the download hours to open"
+        self._persist(state)
+        logger.info(
+            "%s job scheduled: repository=%s, revision=%s, files=%d, bytes=%d; the download "
+            "hours are closed",
+            _job_kind(state),
+            repo_id,
+            _short_revision(state.revision),
+            len(state.selected_files),
+            _selected_bytes(state),
+        )
+
+    async def start_now(self, repo_id: str) -> JobState:
+        """Run a ``scheduled`` job at once, whatever the download hours say (D31)."""
+        async with self._lock:
+            state = read_job_state(state_path(self.settings.config_dir, repo_id))
+            if state is None or self.is_running(repo_id):
+                raise JobNotFound(f"no scheduled job exists for {repo_id}")
+            if state.status != "scheduled":
+                raise JobError(
+                    f"the job for {repo_id} is {state.status}, not scheduled; "
+                    "only a scheduled job can be started now"
+                )
+            state.override_schedule = True
+            state.status = "in_progress"
+            state.error = None
+            self._persist(state)
+            (self.settings.models_root / model_dir_name(repo_id)).mkdir(parents=True, exist_ok=True)
+            ensure_incomplete_copy(self.settings.config_dir, model_dir_name(repo_id))
+            self._spawn(repo_id, state)
+            return state
+
+    # ------------------------------------------------------- the download hours
+
+    def _window_open(self) -> bool:
+        """Is the clock inside the download hours? Without a schedule, always."""
+        hours = read_download_hours(self.settings.config_dir) or DownloadHours()
+        return hours.is_open(self._clock(), self._zone)
+
+    def download_hours_view(self) -> dict[str, object]:
+        """The saved hours as the API shows them (D30), read at this moment.
+
+        A file that exists but cannot be read is no schedule, and is said so
+        here, once per call: the clock reads the same file every minute and
+        must not repeat the warning.
+        """
+        config_dir = self.settings.config_dir
+        zone, zone_name, known = local_zone()
+        now = self._clock()
+        hours = read_download_hours(config_dir)
+        if hours is None:
+            if download_hours_path(config_dir).exists():
+                logger.warning(
+                    "the download hours under %s cannot be read; every hour is allowed until "
+                    "they are saved again",
+                    config_dir,
+                )
+            hours = DownloadHours()
+        opened = hours.is_open(now, zone)
+        offset = now.astimezone(zone).utcoffset()
+        change = hours.next_change(now, zone)
+        return {
+            "start": hours.start_text if hours.enabled else "00:00",
+            "end": hours.end_text if hours.enabled else "00:00",
+            "enabled": hours.enabled,
+            "open": opened,
+            "zone": {
+                "name": zone_name,
+                "known": known,
+                "now": now.isoformat(),
+                "utc_offset_minutes": 0 if offset is None else round(offset.total_seconds() / 60),
+            },
+            "next_change": change.isoformat() if change is not None else None,
+        }
+
+    async def apply_schedule(self) -> int:
+        """Bring the jobs in line with the download hours; return how many began.
+
+        Outside the window every running job that is not started with "Start
+        now" is suspended. Inside it, every job that waits (``scheduled`` or
+        ``suspended``) begins. Called at every tick of ``schedule_loop``, and
+        by the route that saves the hours, so a change is honoured at once.
+        """
+        hours = read_download_hours(self.settings.config_dir) or DownloadHours()
+        opened = hours.is_open(self._clock(), self._zone)
+        async with self._lock:
+            if not opened:
+                stopped = False
+                for repo_id in list(self._tasks):
+                    if not self.is_running(repo_id):
+                        continue
+                    state = read_job_state(state_path(self.settings.config_dir, repo_id))
+                    if state is not None and state.override_schedule:
+                        continue
+                    self._stop_as[repo_id] = "suspended"
+                    self._cancel_requested.add(repo_id)
+                    stopped = True
+                if stopped:
+                    self._abort_downloads()
+                return 0
+            return await self._resume_waiting(WAITING_STATUSES)
+
+    async def schedule_loop(self) -> None:
+        """Keep the jobs in line with the clock until shutdown cancels this.
+
+        One tick that cannot start is skipped, not fatal. The wait ends at the
+        window's next edge, and otherwise lasts at most a minute, so a change
+        of the saved hours or of the system clock is seen without long delay.
+        """
+        while True:
+            try:
+                await self.apply_schedule()
+            except Exception:
+                logger.warning("the download-hours tick failed", exc_info=True)
+            hours = read_download_hours(self.settings.config_dir) or DownloadHours()
+            try:
+                edge = hours.next_change(self._clock(), self._zone)
+            except Exception:
+                edge = None
+            pause = SCHEDULE_TICK_SECONDS
+            if edge is not None:
+                seconds = (edge - self._clock()).total_seconds()
+                pause = min(pause, max(SCHEDULE_MIN_SLEEP_SECONDS, seconds))
+            await asyncio.sleep(pause)
 
     def _spawn(self, repo_id: str, state: JobState) -> None:
         """Register and start the task of one prepared job."""
@@ -1150,6 +1415,7 @@ class JobManager:
             self._tasks.pop(repo_id, None)
             self._progress.pop(repo_id, None)
             self._cancel_requested.discard(repo_id)
+            self._stop_as.pop(repo_id, None)
         if not task.cancelled():
             task.exception()  # retrieved, so an unexpected death is not silently swallowed
 
@@ -1178,21 +1444,37 @@ class JobManager:
                 MANIFEST_NAME,
             )
         except JobCancelled:
-            state.status = "cancelled"
-            state.error = "cancelled by the owner"
-            self._persist(state)
-            logger.warning(
-                "%s job cancelled: repository=%s, revision=%s, files done=%d, files total=%d",
-                kind,
-                repo_id,
-                _short_revision(state.revision),
-                _files_done(state),
-                len(state.selected_files),
-            )
+            if self._stop_as.get(repo_id) == "suspended":
+                self._stop_as.pop(repo_id, None)
+                state.status = "suspended"
+                state.error = "suspended at the end of the download hours"
+                self._persist(state)
+                logger.warning(
+                    "%s job suspended: the download hours ended, repository=%s, revision=%s, "
+                    "files done=%d, files total=%d",
+                    kind,
+                    repo_id,
+                    _short_revision(state.revision),
+                    _files_done(state),
+                    len(state.selected_files),
+                )
+            else:
+                self._stop_as.pop(repo_id, None)
+                state.status = "paused"
+                state.error = "paused by the owner"
+                self._persist(state)
+                logger.warning(
+                    "%s job cancelled: repository=%s, revision=%s, files done=%d, files total=%d",
+                    kind,
+                    repo_id,
+                    _short_revision(state.revision),
+                    _files_done(state),
+                    len(state.selected_files),
+                )
         except asyncio.CancelledError:
             # Shutdown ran out of grace and cancelled the task outright.
-            state.status = "cancelled"
-            state.error = "cancelled at shutdown"
+            state.status = "paused"
+            state.error = "stopped at shutdown"
             self._persist(state)
             logger.warning(
                 "%s job stopped at shutdown: repository=%s, revision=%s, files done=%d, "
@@ -1261,13 +1543,17 @@ class JobManager:
         self._write_manifest(state, model_dir)
         # The archive root is awake right now: keep the scan's copy of this
         # model up to date (D29), so an open row never waits for the disk.
+        # The job ends before the library hears it was completed (D29): the
+        # state file goes first, so nothing can see a complete model whose
+        # job still exists. A stop between the two leaves a stale copy that
+        # the scan at the next start corrects.
+        remove_job_state(self.settings.config_dir, repo_id)
         await asyncio.to_thread(
             refresh_detail_cache,
             self.settings.config_dir,
             model_dir.relative_to(self.settings.models_root).as_posix(),
             model_dir,
         )
-        remove_job_state(self.settings.config_dir, repo_id)
         progress.files_done = progress.files_total
 
     async def _download_all(

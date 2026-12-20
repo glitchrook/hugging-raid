@@ -3,9 +3,12 @@ import type { JobView } from "./endpoints";
 import {
   continueJob,
   deleteEdits,
+  getDownloadHours,
   getUpdateCheckProgress,
+  putDownloadHours,
   putEdits,
   searchHub,
+  startJobNow,
   startUpdateCheck,
 } from "./endpoints";
 import { jsonResponse, mockApi } from "../testSupport";
@@ -27,6 +30,7 @@ const job: JobView = {
   requested_revision: "main",
   revision,
   is_update: false,
+  override_schedule: false,
   selected_files: ["model.gguf"],
   error: null,
 };
@@ -191,6 +195,73 @@ describe("the update-check endpoints", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.method).toBe("GET");
     expect(requests[0]?.url.pathname).toBe("/api/updates/check");
+    expect(requests[0]?.body).toBe("");
+  });
+});
+
+describe("the download hours and Start now", () => {
+  it("reads the hours with their zone", async () => {
+    const requests = mockApi({
+      "GET /api/download-hours": () =>
+        jsonResponse({
+          start: "22:00",
+          end: "04:00",
+          enabled: true,
+          open: false,
+          zone: {
+            name: "UTC",
+            known: true,
+            now: "2026-06-08T14:00:00+00:00",
+            utc_offset_minutes: 0,
+          },
+          next_change: "2026-06-08T22:00:00+00:00",
+        }),
+    });
+
+    const hours = await getDownloadHours();
+
+    expect(requests[0]?.method).toBe("GET");
+    expect(hours.end).toBe("04:00");
+    expect(hours.open).toBe(false);
+  });
+
+  it("saves two times of day as the body and nothing else", async () => {
+    const requests = mockApi({
+      "PUT /api/download-hours": () =>
+        jsonResponse({
+          start: "22:00",
+          end: "04:00",
+          enabled: true,
+          open: false,
+          zone: {
+            name: "UTC",
+            known: true,
+            now: "2026-06-08T14:00:00+00:00",
+            utc_offset_minutes: 0,
+          },
+          next_change: null,
+        }),
+    });
+
+    await putDownloadHours("22:00", "04:00");
+
+    expect(requests[0]?.method).toBe("PUT");
+    expect(requests[0]?.body).toEqual({ start: "22:00", end: "04:00" });
+  });
+
+  it("starts a scheduled job now through its directory", async () => {
+    const requests = mockApi({
+      "POST /api/models/org--model/start-now": () =>
+        jsonResponse({ repo_id: "org/model", dir_name: "org--model", status: "in_progress" }),
+    });
+
+    await expect(startJobNow("org--model")).resolves.toEqual({
+      repo_id: "org/model",
+      dir_name: "org--model",
+      status: "in_progress",
+    });
+
+    expect(requests[0]?.method).toBe("POST");
     expect(requests[0]?.body).toBe("");
   });
 });

@@ -74,6 +74,7 @@ const stoppedJob: JobView = {
   requested_revision: "main",
   revision: "1234567890abcdef1234567890abcdef12345678",
   is_update: false,
+  override_schedule: false,
   selected_files: ["model.gguf"],
   error: null,
   files: [
@@ -1249,7 +1250,7 @@ describe("the Library table", () => {
     source.emitDone({
       repo_id: "org/model",
       dir_name: "org--model",
-      outcome: "cancelled",
+      outcome: "paused",
       error: null,
     });
     await waitFor(() => {
@@ -1266,6 +1267,7 @@ describe("the Library table", () => {
       status: "in_progress",
       running: true,
       is_update: true,
+      override_schedule: false,
       files_done: 0,
       files_total: 2,
       bytes_done: 0,

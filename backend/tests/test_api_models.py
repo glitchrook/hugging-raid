@@ -447,13 +447,13 @@ class TestStartAndJob:
 
             c.post("/api/jobs/org/model/cancel")
             gate.set()
-            wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "cancelled")
+            wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "paused")
             cancelled = c.get("/api/jobs/org/model").json()
             assert cancelled["running"] is False
 
             detail = c.get("/api/models/org--model").json()
             assert detail["state"] == "incomplete"
-            assert detail["job"]["status"] == "cancelled"
+            assert detail["job"]["status"] == "paused"
 
     def test_the_job_view_carries_the_revision_and_the_selection(self, tmp_path: Path) -> None:
         gate = threading.Event()
@@ -481,7 +481,7 @@ class TestStartAndJob:
 
             c.post("/api/jobs/org/model/cancel")
             gate.set()
-            wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "cancelled")
+            wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "paused")
 
     def test_a_persisted_job_view_survives_a_rebuilt_worker(self, tmp_path: Path) -> None:
         root, config = tmp_path / "models", tmp_path / "config"
@@ -573,7 +573,7 @@ class TestDelete:
             upstream=[],
             hub=HubBlock(),
         )
-        state.status = "cancelled"
+        state.status = "paused"
         write_job_state(config, state)
 
         with TestClient(app) as c:
@@ -615,7 +615,7 @@ class TestDelete:
 
             c.post("/api/jobs/org/model/cancel")
             gate.set()
-            wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "cancelled")
+            wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "paused")
 
     def test_delete_of_an_unknown_directory_is_the_envelope(self, tmp_path: Path) -> None:
         app = make_app(tmp_path, FakeHubClient(files=TWO_FILES))

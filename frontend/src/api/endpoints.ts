@@ -18,6 +18,7 @@ export type UserEdits = components["schemas"]["UserEdits"];
 export type PrepareResponse = components["schemas"]["PrepareResponse"];
 export type StartResponse = components["schemas"]["StartResponse"];
 export type UpstreamFile = components["schemas"]["UpstreamFile"];
+export type DownloadHours = components["schemas"]["DownloadHoursResponse"];
 
 /** Ask the backend whether it is reachable, and which version it runs. */
 export async function fetchHealth(): Promise<Health> {
@@ -113,10 +114,27 @@ export function getJob(repoId: string): Promise<JobView> {
   return unwrap(client.GET("/api/jobs/{repo_id}", { params: { path: { repo_id: repoId } } }));
 }
 
+/** Run a job that waits for the download hours now, whatever the clock says (D31). */
+export function startJobNow(dirName: string): Promise<StartResponse> {
+  return unwrap(
+    client.POST("/api/models/{dir_name}/start-now", { params: { path: { dir_name: dirName } } }),
+  );
+}
+
 export function cancelJob(repoId: string) {
   return unwrap(
     client.POST("/api/jobs/{repo_id}/cancel", { params: { path: { repo_id: repoId } } }),
   );
+}
+
+/** The download hours (D30), the zone they are read in, and whether they are open. */
+export function getDownloadHours(): Promise<DownloadHours> {
+  return unwrap(client.GET("/api/download-hours"));
+}
+
+/** Save the download hours. Two equal times mean no schedule. */
+export function putDownloadHours(start: string, end: string): Promise<DownloadHours> {
+  return unwrap(client.PUT("/api/download-hours", { body: { start, end } }));
 }
 
 /** Number of Hub search results fetched per page on the Add screen. */

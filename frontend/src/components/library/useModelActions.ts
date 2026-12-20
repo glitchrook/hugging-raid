@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { ApiError } from "../../api/client";
-import { cancelJob, continueJob, deleteModel, updateModel } from "../../api/endpoints";
+import { cancelJob, continueJob, deleteModel, startJobNow, updateModel } from "../../api/endpoints";
 import type { ModelCard } from "../../api/endpoints";
 import type { JobView } from "../../api/endpoints";
 import { hubRepoUrl, hubTreeUrl } from "../../format";
 import { markPausing, resumeJob, unmarkPausing, useJobs } from "../../jobs/store";
 import type { JobEntry } from "../../jobs/store";
 import type { Route } from "../../navigation";
-import { canUpdateArchive, liveModelState, liveStateLabel, splitModelName } from "./modelView";
+import {
+  canUpdateArchive,
+  liveModelState,
+  liveStateLabel,
+  splitModelName,
+  waitsForTheHours,
+} from "./modelView";
 import type { DisplayModelState } from "./modelView";
 import { useUpdateCheck } from "./useUpdateCheck";
 
@@ -36,11 +42,14 @@ export type ModelActions = {
   canUpdate: boolean;
   /** True when the extra slot should show Resume in place of Pause. */
   showResume: boolean;
+  /** The job waits for the download hours: its status, or null. */
+  waiting: "scheduled" | "suspended" | null;
   continueUnavailable: boolean;
   checkForUpdates: () => Promise<void>;
   update: () => Promise<void>;
   pause: () => Promise<void>;
   continueArchive: () => Promise<void>;
+  startNow: () => Promise<void>;
   remove: () => Promise<void>;
   requestAction: (action: Exclude<PendingAction, null>) => void;
   cancelAction: () => void;
@@ -70,7 +79,7 @@ export function useModelActions({
     ) ?? null;
   const repoId = model.repo_id ?? entry?.repoId ?? detailJob?.repo_id ?? null;
   const job = entry?.job ?? detailJob ?? null;
-  const jobStatus = detailJob?.status ?? null;
+  const jobStatus = detailJob?.status ?? model.job_status ?? null;
   const identity = splitModelName(model.repo_id ?? job?.repo_id ?? repoId, model.dir_name);
   const [busy, setBusy] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
@@ -113,6 +122,11 @@ export function useModelActions({
     } finally {
       setBusy(false);
     }
+    // A job that waited for the download hours has no stream to say it
+    // stopped: the page is told, so it reads the model again.
+    if (waitsForTheHours(entry?.kind ?? detailJob?.status ?? model.job_status)) {
+      onChanged();
+    }
   };
 
   const continueArchive = async () => {
@@ -123,6 +137,20 @@ export function useModelActions({
     setActionError(null);
     try {
       const started = await continueJob(job);
+      resumeJob(started.repo_id);
+      onNavigate({ name: "progress", repoId: started.repo_id });
+    } catch (error) {
+      setActionError(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startNow = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const started = await startJobNow(model.dir_name);
       resumeJob(started.repo_id);
       onNavigate({ name: "progress", repoId: started.repo_id });
     } catch (error) {
@@ -154,7 +182,11 @@ export function useModelActions({
       : linkRevision === null
         ? hubRepoUrl(repoId)
         : hubTreeUrl(repoId, linkRevision);
-  const isPaused = entry?.kind === "cancelled" || (entry === null && jobStatus === "cancelled");
+  const isPaused = entry?.kind === "paused" || (entry === null && jobStatus === "paused");
+  // A job that waits for the download hours (D31): scheduled when nothing of
+  // it has arrived, suspended when the window ended under it.
+  const waitingKind = entry?.kind ?? jobStatus;
+  const waiting = waitingKind === "scheduled" || waitingKind === "suspended" ? waitingKind : null;
   const checkError =
     updateCheck.error !== null && !isNetworkError(updateCheck.error) ? updateCheck.error : null;
 
@@ -174,12 +206,15 @@ export function useModelActions({
     stateLabel: liveStateLabel(model, entry, jobStatus),
     pausing: entry?.pausing === true,
     canUpdate: canUpdateArchive(model, entry, jobStatus),
-    showResume: rowState !== "in_progress" && (rowState === "incomplete" || isPaused),
+    showResume:
+      waiting === null && rowState !== "in_progress" && (rowState === "incomplete" || isPaused),
+    waiting,
     continueUnavailable: job === null || job.revision === null || job.revision === undefined,
     checkForUpdates,
     update,
     pause,
     continueArchive,
+    startNow,
     remove,
     requestAction: (action) => setPendingAction(action),
     cancelAction: () => setPendingAction(null),

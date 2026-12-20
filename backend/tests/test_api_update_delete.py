@@ -188,7 +188,7 @@ def test_an_update_job_view_carries_is_update_and_its_revisions(tmp_path: Path) 
 
         c.post("/api/jobs/org/model/cancel")
         gate.set()
-        wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "cancelled")
+        wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "paused")
 
 
 def test_update_of_a_directory_that_is_not_complete_is_refused(tmp_path: Path) -> None:
@@ -233,7 +233,7 @@ def test_update_while_a_job_is_running_is_refused(tmp_path: Path) -> None:
 
         c.post("/api/jobs/org/model/cancel")
         gate.set()
-        wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "cancelled")
+        wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "paused")
 
 
 def test_a_running_job_for_the_same_name_blocks_an_update(tmp_path: Path) -> None:
@@ -254,7 +254,7 @@ def test_a_running_job_for_the_same_name_blocks_an_update(tmp_path: Path) -> Non
 
         c.post("/api/jobs/org/model/cancel")
         gate.set()
-        wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "cancelled")
+        wait_until(lambda: c.get("/api/jobs/org/model").json()["status"] == "paused")
 
 
 def test_a_failed_update_says_the_archive_may_no_longer_match_its_manifest(

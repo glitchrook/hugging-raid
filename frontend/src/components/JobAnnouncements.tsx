@@ -30,8 +30,14 @@ function stateText(kind: JobEntryKind): string {
   if (kind === "complete") {
     return t.job.complete;
   }
-  if (kind === "cancelled") {
-    return t.job.canceled;
+  if (kind === "paused") {
+    return t.job.paused;
+  }
+  if (kind === "scheduled") {
+    return t.job.scheduled;
+  }
+  if (kind === "suspended") {
+    return t.job.suspended;
   }
   if (kind === "failed") {
     return t.job.failed;

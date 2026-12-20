@@ -255,7 +255,7 @@ def test_cancel_during_the_second_file_keeps_partial_files(tmp_path: Path) -> No
 
     model_dir = tmp_path / "models" / "org--model"
     state = state_on_disk(manager)
-    assert state is not None and state.status == "cancelled"
+    assert state is not None and state.status == "paused"
     assert read_manifest(model_dir) is None
     (summary,) = scan_library(tmp_path / "models", tmp_path / "config").models
     assert summary.state == "incomplete"
@@ -613,7 +613,7 @@ def test_shutdown_cancels_a_running_job_and_persists_it(tmp_path: Path) -> None:
     asyncio.run(run())
 
     state = state_on_disk(manager)
-    assert state is not None and state.status == "cancelled"
+    assert state is not None and state.status == "paused"
     assert read_manifest(tmp_path / "models" / "org--model") is None
 
 
@@ -942,7 +942,7 @@ def test_a_pause_stops_a_file_that_does_not_hear_the_progress_hook(tmp_path: Pat
 
     assert client.abort_calls == 1
     state = state_on_disk(manager)
-    assert state is not None and state.status == "cancelled"
+    assert state is not None and state.status == "paused"
     assert read_manifest(tmp_path / "models" / "org--model") is None
     partial = tmp_path / "models" / "org--model" / FILE_A
     assert partial.exists()
@@ -963,7 +963,7 @@ def test_a_pause_lands_between_two_files_when_the_hook_is_not_heard(tmp_path: Pa
     asyncio.run(run())
 
     state = state_on_disk(manager)
-    assert state is not None and state.status == "cancelled"
+    assert state is not None and state.status == "paused"
     # The file that was in flight ran to its end (the hook is not heard), and
     # that was the last one.
     assert client.download_log == list(SIX_FILES)[:1]

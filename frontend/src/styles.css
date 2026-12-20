@@ -312,7 +312,7 @@ html[data-theme="dark"] .logo-slot {
 }
 
 .job-block-icon[data-kind="failed"],
-.job-block-icon[data-kind="cancelled"] {
+.job-block-icon[data-kind="paused"] {
   color: var(--warning);
 }
 
@@ -1090,6 +1090,27 @@ legend {
 .confirm-dialog p {
   margin: 0 0 var(--space-5);
   overflow-wrap: anywhere;
+}
+
+/* The download hours (D30): a checkbox with its label, then From and To. */
+.hours-enable {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-3);
+  font-weight: 600;
+}
+
+.hours-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.confirm-dialog .hours-status {
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .confirm-dialog-actions {

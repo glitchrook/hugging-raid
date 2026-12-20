@@ -345,7 +345,7 @@ describe("the expanded model details", () => {
       job: {
         repo_id: "org/model",
         dir_name: "org--model",
-        status: "cancelled",
+        status: "paused",
         running: false,
         files_done: 0,
         files_total: 1,
@@ -356,6 +356,7 @@ describe("the expanded model details", () => {
         requested_revision: "main",
         revision,
         is_update: true,
+        override_schedule: false,
         selected_files: ["model.gguf"],
         error: null,
       },
@@ -914,7 +915,7 @@ describe("The update check of an unfinished archive", () => {
     const stoppedJob = {
       repo_id: "org/model",
       dir_name: "org--model",
-      status: "cancelled" as const,
+      status: "paused" as const,
       running: false,
       files_done: 0,
       files_total: 0,
@@ -923,6 +924,7 @@ describe("The update check of an unfinished archive", () => {
       current_file_bytes: 0,
       current_file_total: 0,
       is_update: false,
+      override_schedule: false,
       error: null,
     };
     renderModelDetails({

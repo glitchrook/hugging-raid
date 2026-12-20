@@ -18,9 +18,9 @@ from hugging_raid.archive.manifest import ArchivedFile, HubBlock, ToolBlock, Ups
 from hugging_raid.archive.scanner import ModelSummary
 from hugging_raid.archive.updates import UpdateRecord
 from hugging_raid.hub.contract import HubCard, HubSafetensors
-from hugging_raid.jobs.state import JobFile
+from hugging_raid.jobs.state import JobFile, JobStatusName
 
-JobStatus = Literal["in_progress", "failed", "cancelled"]
+JobStatus = JobStatusName
 
 
 class HealthResponse(BaseModel):
@@ -66,6 +66,10 @@ class ModelCard(ModelSummary):
     edits: UserEdits | None = None
     #: The last upstream check's answer (D28), when there is one.
     update: UpdateRecord | None = None
+    #: The status of the model's job when it waits for the download hours
+    #: (``scheduled`` or ``suspended``, D31), so a row can say so and offer
+    #: "Start now". A running job is known live; any other job is None here.
+    job_status: JobStatus | None = None
 
 
 class JobView(BaseModel):
@@ -100,6 +104,8 @@ class JobView(BaseModel):
     revision: str | None = None
     #: True for a job that rewrites an already complete archive (M2 Update).
     is_update: bool = False
+    #: True for a job started with "Start now" (D31).
+    override_schedule: bool = False
     #: The selected files' paths, exactly what a retry sends back.
     selected_files: list[str] = Field(default_factory=list)
 
@@ -109,7 +115,7 @@ class JobDone(BaseModel):
 
     repo_id: str
     dir_name: str
-    outcome: Literal["complete", "failed", "cancelled"]
+    outcome: Literal["complete", "failed", "paused", "scheduled", "suspended"]
     error: str | None = None
 
 
@@ -286,14 +292,14 @@ class StartResponse(BaseModel):
 
     repo_id: str
     dir_name: str
-    status: Literal["in_progress"]
+    status: JobStatus
 
 
 class CancelResponse(BaseModel):
     """The body of ``POST /api/jobs/{repo_id}/cancel``."""
 
     repo_id: str
-    status: Literal["cancelling", "cancelled", "failed"]
+    status: Literal["cancelling", "paused", "failed"]
 
 
 # ------------------------------------------------------------------- updates
@@ -347,6 +353,40 @@ class SearchResponse(BaseModel):
 
     models: list[HubSearchModel]
     has_more: bool = False
+
+
+class DownloadHoursPutRequest(BaseModel):
+    """The body of ``PUT /api/download-hours``: two times of day, ``HH:MM``."""
+
+    start: str
+    end: str
+
+
+class DownloadHoursZone(BaseModel):
+    """The zone the download hours are read in: the container's own ``TZ``."""
+
+    #: Its name as ``TZ`` spells it, or the system's (``UTC`` in the image).
+    name: str
+    #: False when ``TZ`` names a zone the container does not know: the hours
+    #: are then read in the system's zone, which is not what was asked for.
+    known: bool
+    #: The container's clock now, as ISO 8601 with its offset.
+    now: str
+    #: The offset from UTC in minutes at *now*.
+    utc_offset_minutes: int
+
+
+class DownloadHoursResponse(BaseModel):
+    """The download hours (D30), and whether the window is open right now."""
+
+    start: str
+    end: str
+    #: False when the two times are equal: no schedule, every hour is allowed.
+    enabled: bool
+    open: bool
+    zone: DownloadHoursZone
+    #: When whether the window is open next flips, ISO 8601; None without a schedule.
+    next_change: str | None = None
 
 
 class VerifyResponse(BaseModel):

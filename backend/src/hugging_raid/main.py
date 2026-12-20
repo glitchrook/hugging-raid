@@ -35,7 +35,13 @@ from hugging_raid.archive.detail_cache import refresh_all_copies
 from hugging_raid.errors import ERROR_RESPONSES, envelope_response, register_error_handlers
 from hugging_raid.frontend import frontend_router
 from hugging_raid.hub.contract import HubClient
-from hugging_raid.jobs.worker import DiskUsageProbe, JobManager, Sleeper, real_client_factory
+from hugging_raid.jobs.worker import (
+    Clock,
+    DiskUsageProbe,
+    JobManager,
+    Sleeper,
+    real_client_factory,
+)
 from hugging_raid.logging_setup import configure_logging
 from hugging_raid.settings import Settings
 
@@ -122,6 +128,7 @@ def create_app(
     hub_client: HubClient | None = None,
     sleeper: Sleeper | None = None,
     disk_usage: DiskUsageProbe | None = None,
+    clock: Clock | None = None,
 ) -> FastAPI:
     """Build the application: the API first, the frontend catch-all last.
 
@@ -130,7 +137,7 @@ def create_app(
     catch-all claims every path; anything that serves routes must come in
     through here.
 
-    ``hub_client``, ``sleeper`` and ``disk_usage`` are the seams the tests
+    ``hub_client``, ``sleeper``, ``disk_usage`` and ``clock`` are the seams the tests
     swap. Without them the manager gets a lazy factory for the real Hub
     client (``jobs.worker.real_client_factory``), which imports nothing until
     a job first needs it.
@@ -147,7 +154,9 @@ def create_app(
 
     else:
         client_factory = real_client_factory(configured.hf_home)
-    manager = JobManager(configured, client_factory, sleeper=sleeper, disk_usage=disk_usage)
+    manager = JobManager(
+        configured, client_factory, sleeper=sleeper, disk_usage=disk_usage, clock=clock
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -161,6 +170,9 @@ def create_app(
         )
         logger.info("startup scan: %d model directories on the archive root", len(scanned.models))
         periodic: asyncio.Task[None] | None = None
+        # The download hours (D31): one tick now, then whenever the clock or
+        # the saved hours can change what is allowed to run.
+        schedule = asyncio.create_task(manager.schedule_loop(), name="download-hours")
         periodic_setting = (
             f"every {configured.update_check_hours:.1f} hours"
             if configured.update_check_hours > 0
@@ -186,9 +198,11 @@ def create_app(
         try:
             yield
         finally:
+            schedule.cancel()
             if periodic is not None:
                 periodic.cancel()
             await manager.shutdown()
+            await asyncio.gather(schedule, return_exceptions=True)
             if periodic is not None:
                 await asyncio.gather(periodic, return_exceptions=True)
             logger.info("shutdown: hugging-raid stopped")

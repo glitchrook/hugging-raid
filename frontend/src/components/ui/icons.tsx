@@ -231,6 +231,16 @@ export function CalendarIcon({ size }: IconProps) {
   );
 }
 
+/** A clock: the download hours (D30), and a job that waits for them. */
+export function ClockIcon({ size }: IconProps) {
+  return (
+    <Icon size={size}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </Icon>
+  );
+}
+
 export function WeightIcon({ size }: IconProps) {
   return (
     <Icon size={size}>

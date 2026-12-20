@@ -57,7 +57,7 @@ def test_compose_config_renders_the_environment_exactly() -> None:
         key: value
         for key, value in os.environ.items()
         if key
-        not in {"PUID", "PGID", "UMASK", "HFRAID_PORT", "HF_TOKEN", "HFRAID_DOWNLOAD_WORKERS"}
+        not in {"PUID", "PGID", "UMASK", "HFRAID_PORT", "HF_TOKEN", "HFRAID_DOWNLOAD_WORKERS", "TZ"}
     }
     environment.update(
         {
@@ -66,6 +66,9 @@ def test_compose_config_renders_the_environment_exactly() -> None:
             "UMASK": "052",
             "HFRAID_PORT": "18099",
             "HFRAID_DOWNLOAD_WORKERS": "8",
+            # Passed like the owner's `.env` would: what the machine happens
+            # to have in its own environment must not reach this rendering.
+            "TZ": "Pacific/Auckland",
         }
     )
 
@@ -89,3 +92,10 @@ def test_compose_config_renders_the_environment_exactly() -> None:
     # HF_TOKEN unset renders as an empty value, never as a stray default.
     assert 'HF_TOKEN: ""' in rendered
     assert 'HFRAID_DOWNLOAD_WORKERS: "8"' in rendered
+    # Compose quotes a value only when it must (a number, to keep it a
+    # string): a zone name is printed bare.
+    assert "TZ: Pacific/Auckland" in rendered, rendered
+    # Unraid does not pass its own TZ: with nothing set, the compose default
+    # names a real zone rather than the container's UTC.
+    compose = (REPOSITORY / "docker-compose.yml").read_text(encoding="utf-8")
+    assert 'TZ: "${TZ:-Europe/Amsterdam}"' in compose

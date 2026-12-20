@@ -208,6 +208,26 @@ def test_a_crashed_job_state_for_the_same_directory_name_is_a_collision(tmp_path
     assert other.download_log == []
 
 
+def test_a_state_file_that_says_cancelled_reads_as_paused(tmp_path: Path) -> None:
+    # Before the rename a paused job was written as "cancelled". It is the
+    # same thing, so it reads as paused and is written back as paused.
+    config = tmp_path / "config"
+    state = new_job_state(
+        repo_id="org/model",
+        requested_revision="main",
+        revision="0" * 40,
+        upstream=[UpstreamFile(path="f", size=1)],
+        hub=HubBlock(),
+    )
+    path = write_job_state(config, state)
+    path.write_text(path.read_text(encoding="utf-8").replace("in_progress", "cancelled"))
+
+    read = read_job_state(path)
+    assert read is not None and read.status == "paused"
+    write_job_state(config, read)
+    assert "cancelled" not in path.read_text(encoding="utf-8")
+
+
 def test_a_failed_job_state_of_another_repository_is_a_collision(tmp_path: Path) -> None:
     # The state file a--b--c.json belongs to "a/b--c" and says failed: a job
     # state of another repository blocks the start whatever its status, so
@@ -312,7 +332,7 @@ def test_a_client_raising_job_cancelled_directly_ends_the_job_as_cancelled(tmp_p
     asyncio.run(run())
 
     state = state_on_disk(manager)
-    assert state is not None and state.status == "cancelled"
+    assert state is not None and state.status == "paused"
     assert read_manifest(tmp_path / "models" / "org--model") is None
     # File two downloads beside file one (``download_workers``); it is stopped
     # by the same cancel, and nothing is fetched a second time.
@@ -485,7 +505,7 @@ def test_cancel_during_the_first_file_leaves_it_partial_and_the_job_resumable(
 
     model_dir = tmp_path / "models" / "org--model"
     state = state_on_disk(manager)
-    assert state is not None and state.status == "cancelled"
+    assert state is not None and state.status == "paused"
     assert read_manifest(model_dir) is None
     partial = model_dir / FILE_A
     assert partial.exists()
@@ -661,7 +681,7 @@ def test_the_pause_of_one_job_does_not_fail_another(tmp_path: Path) -> None:
 
     assert one.abort_calls == 1 and two.abort_calls == 1
     stopped = read_job_state(state_path(manager.settings.config_dir, "org/one"))
-    assert stopped is not None and stopped.status == "cancelled"
+    assert stopped is not None and stopped.status == "paused"
     assert two.download_log == ["f2", "f2"], "the other job fetched its file again"
     manifest = read_manifest(tmp_path / "models" / "org--two")
     assert manifest is not None and manifest.repo_id == "org/two"

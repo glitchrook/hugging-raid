@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Publish the current repository snapshot (HEAD) to a public GitHub remote as a
 # single squashed commit so private development history never leaks upstream.
+# The private notes listed in EXCLUDED_PATHS are left out of that commit: they
+# stay in this repository and never reach the public one.
 #
 # Usage:
 #   scripts/push-github.sh [options] [commit message]
@@ -90,20 +92,41 @@ fi
 
 HEAD_TREE="$(git rev-parse 'HEAD^{tree}')"
 
-# Refuse to publish known private/internal files if any are present in HEAD.
-FORBIDDEN_PATHS=(
-  ".env"
+# Private notes and plans: kept here, dropped from the commit that is published.
+EXCLUDED_PATHS=(
   "M4-TICKETS.md"
   "MILESTONES.md"
   "TODO.md"
   "unraid/TEMPLATE_CHECKLIST.md"
 )
-for path in "${FORBIDDEN_PATHS[@]}"; do
+# A secret file is another matter: if one is tracked, stop rather than publish.
+REFUSED_PATHS=(
+  ".env"
+)
+for path in "${REFUSED_PATHS[@]}"; do
   if git ls-tree -r --name-only "$HEAD_TREE" -- "$path" | grep -q .; then
-    echo "Error: refusing to publish forbidden path present in HEAD: $path" >&2
+    echo "Error: refusing to publish: ${path} is tracked in HEAD" >&2
     exit 1
   fi
 done
+
+# The tree that is published: HEAD without the private notes.
+PUBLISH_TREE="$HEAD_TREE"
+EXCLUDED_PRESENT=()
+for path in "${EXCLUDED_PATHS[@]}"; do
+  if git ls-tree -r --name-only "$HEAD_TREE" -- "$path" | grep -q .; then
+    EXCLUDED_PRESENT+=("$path")
+  fi
+done
+if [ "${#EXCLUDED_PRESENT[@]}" -gt 0 ]; then
+  TMP_INDEX="$(mktemp)"
+  rm -f "$TMP_INDEX"
+  GIT_INDEX_FILE="$TMP_INDEX" git read-tree "$HEAD_TREE"
+  GIT_INDEX_FILE="$TMP_INDEX" git update-index --force-remove -- "${EXCLUDED_PRESENT[@]}"
+  PUBLISH_TREE="$(GIT_INDEX_FILE="$TMP_INDEX" git write-tree)"
+  rm -f "$TMP_INDEX"
+  echo "Kept private (not in the public commit): ${EXCLUDED_PRESENT[*]}"
+fi
 
 if [ -z "$MESSAGE" ]; then
   if [ -n "$TAG" ]; then
@@ -122,8 +145,8 @@ if git ls-remote --exit-code --heads "$REMOTE" "$BRANCH" >/dev/null 2>&1; then
   git fetch --quiet --no-tags "$REMOTE" "refs/heads/${BRANCH}"
   REMOTE_TIP="$(git rev-parse FETCH_HEAD)"
   REMOTE_TREE="$(git rev-parse "${REMOTE_TIP}^{tree}")"
-  if [ "$REMOTE_TREE" = "$HEAD_TREE" ]; then
-    echo "${REMOTE}/${BRANCH} already matches HEAD (${REMOTE_TIP})."
+  if [ "$REMOTE_TREE" = "$PUBLISH_TREE" ]; then
+    echo "${REMOTE}/${BRANCH} already matches what would be published (${REMOTE_TIP})."
     COMMIT="$REMOTE_TIP"
     UNCHANGED=1
   else
@@ -140,7 +163,7 @@ if [ "$UNCHANGED" -eq 0 ]; then
       GIT_AUTHOR_EMAIL="$AUTHOR_EMAIL" \
       GIT_COMMITTER_NAME="$AUTHOR_NAME" \
       GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL" \
-      git commit-tree "$HEAD_TREE" -p "$REMOTE_TIP" -m "$MESSAGE"
+      git commit-tree "$PUBLISH_TREE" -p "$REMOTE_TIP" -m "$MESSAGE"
     )"
     echo "Created squashed commit ${COMMIT} on top of ${REMOTE}/${BRANCH} (${REMOTE_TIP}):"
     git show --stat --oneline "$COMMIT"
@@ -150,7 +173,7 @@ if [ "$UNCHANGED" -eq 0 ]; then
       GIT_AUTHOR_EMAIL="$AUTHOR_EMAIL" \
       GIT_COMMITTER_NAME="$AUTHOR_NAME" \
       GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL" \
-      git commit-tree "$HEAD_TREE" -m "$MESSAGE"
+      git commit-tree "$PUBLISH_TREE" -m "$MESSAGE"
     )"
     echo "Created initial root squashed commit ${COMMIT} (no history from origin):"
     git show --stat --oneline "$COMMIT"

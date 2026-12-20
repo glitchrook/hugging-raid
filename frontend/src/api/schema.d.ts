@@ -4,6 +4,33 @@
  */
 
 export interface paths {
+    "/api/download-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Hours Route
+         * @description The download hours (D30), the zone they are read in, and whether the window is open.
+         */
+        get: operations["read_hours_route_api_download_hours_get"];
+        /**
+         * Put Download Hours
+         * @description Save the download hours (D30). Two equal times mean no schedule.
+         *
+         *     The jobs are brought in line with the new hours at once: a window that
+         *     just closed suspends what runs, one that just opened starts what waits.
+         */
+        put: operations["put_download_hours_api_download_hours_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -219,6 +246,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/{dir_name}/start-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Model Now
+         * @description Run a ``scheduled`` job now, outside the download hours (D31).
+         *
+         *     Only a job that waits for the window can be started this way; it then
+         *     runs to its end whatever the clock says.
+         */
+        post: operations["start_model_now_api_models__dir_name__start_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/{dir_name}/update": {
         parameters: {
             query?: never;
@@ -322,7 +372,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "cancelling" | "cancelled" | "failed";
+            status: "cancelling" | "paused" | "failed";
         };
         /**
          * CheckProgress
@@ -362,6 +412,47 @@ export interface components {
             deleted: "incomplete" | "complete";
             /** Dir Name */
             dir_name: string;
+        };
+        /**
+         * DownloadHoursPutRequest
+         * @description The body of ``PUT /api/download-hours``: two times of day, ``HH:MM``.
+         */
+        DownloadHoursPutRequest: {
+            /** End */
+            end: string;
+            /** Start */
+            start: string;
+        };
+        /**
+         * DownloadHoursResponse
+         * @description The download hours (D30), and whether the window is open right now.
+         */
+        DownloadHoursResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** End */
+            end: string;
+            /** Next Change */
+            next_change?: string | null;
+            /** Open */
+            open: boolean;
+            /** Start */
+            start: string;
+            zone: components["schemas"]["DownloadHoursZone"];
+        };
+        /**
+         * DownloadHoursZone
+         * @description The zone the download hours are read in: the container's own ``TZ``.
+         */
+        DownloadHoursZone: {
+            /** Known */
+            known: boolean;
+            /** Name */
+            name: string;
+            /** Now */
+            now: string;
+            /** Utc Offset Minutes */
+            utc_offset_minutes: number;
         };
         /**
          * EditsPutRequest
@@ -514,7 +605,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "complete" | "failed" | "cancelled";
+            outcome: "complete" | "failed" | "paused" | "scheduled" | "suspended";
             /** Repo Id */
             repo_id: string;
         };
@@ -603,6 +694,11 @@ export interface components {
              * @default false
              */
             is_update: boolean;
+            /**
+             * Override Schedule
+             * @default false
+             */
+            override_schedule: boolean;
             /** Repo Id */
             repo_id: string;
             /** Requested Revision */
@@ -620,7 +716,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "in_progress" | "failed" | "cancelled";
+            status: "in_progress" | "failed" | "paused" | "scheduled" | "suspended";
         };
         /**
          * ModelCard
@@ -643,6 +739,8 @@ export interface components {
             edits?: components["schemas"]["UserEdits"] | null;
             /** Format */
             format?: string[];
+            /** Job Status */
+            job_status?: ("in_progress" | "failed" | "paused" | "scheduled" | "suspended") | null;
             /** License */
             license?: string | null;
             /** Parameter Count */
@@ -693,6 +791,8 @@ export interface components {
             format?: string[];
             hub?: components["schemas"]["HubBlock"] | null;
             job?: components["schemas"]["JobView"] | null;
+            /** Job Status */
+            job_status?: ("in_progress" | "failed" | "paused" | "scheduled" | "suspended") | null;
             /** License */
             license?: string | null;
             /** Parameter Count */
@@ -844,9 +944,9 @@ export interface components {
             repo_id: string;
             /**
              * Status
-             * @constant
+             * @enum {string}
              */
-            status: "in_progress";
+            status: "in_progress" | "failed" | "paused" | "scheduled" | "suspended";
         };
         /**
          * ToolBlock
@@ -959,6 +1059,68 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_hours_route_api_download_hours_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadHoursResponse"];
+                };
+            };
+            /** @description The request could not be validated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    put_download_hours_api_download_hours_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadHoursPutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadHoursResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     read_health_api_health_get: {
         parameters: {
             query?: never;
@@ -1449,6 +1611,55 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The request could not be validated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    start_model_now_api_models__dir_name__start_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dir_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

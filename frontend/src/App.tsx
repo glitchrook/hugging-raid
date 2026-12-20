@@ -3,13 +3,14 @@ import type { ChangeEvent, MouseEvent } from "react";
 import { useBackendHealth } from "./backendHealth";
 import { useFinishedJobs } from "./hooks/useFinishedJobs";
 import { AddScreen } from "./components/AddScreen";
+import { DownloadHoursDialog } from "./components/DownloadHoursDialog";
 import { JobAnnouncements } from "./components/JobAnnouncements";
 import { Library } from "./components/Library";
 import { HubModelPage } from "./components/hub/HubModelPage";
 import { ModelDetails } from "./components/library/ModelDetails";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { IconButton } from "./components/ui/IconButton";
-import { PlusIcon, RefreshIcon, SearchIcon } from "./components/ui/icons";
+import { ClockIcon, PlusIcon, RefreshIcon, SearchIcon } from "./components/ui/icons";
 import { Toast } from "./components/ui/Toast";
 import { TextInput } from "./components/ui/TextInput";
 import { t } from "./i18n";
@@ -55,6 +56,7 @@ export function App() {
   useFinishedJobs(reloadLibrary);
   const [dismissedToastRevision, setDismissedToastRevision] = useState<number | null>(null);
   const [focusAddSearch, setFocusAddSearch] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(false);
   const previousRoute = useRef<CurrentRoute | null>(null);
   const backendHealth = useBackendHealth();
   const backendToastVisible =
@@ -197,6 +199,14 @@ export function App() {
               navigate(addRoute);
             }}
           />
+          {/* The download hours (D30): one modal, opened from the header. */}
+          <IconButton
+            icon={<ClockIcon />}
+            label={t.shell.downloadHours}
+            aria-haspopup="dialog"
+            aria-expanded={hoursOpen}
+            onClick={() => setHoursOpen(true)}
+          />
           <ThemeToggle />
         </div>
       </header>
@@ -245,6 +255,8 @@ export function App() {
           </div>
         )}
       </main>
+      {/* Mounted by each opening, so each opening reads the hours again. */}
+      {hoursOpen && <DownloadHoursDialog open onClose={() => setHoursOpen(false)} />}
       <JobAnnouncements />
       {backendToastVisible && (
         <Toast

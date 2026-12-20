@@ -21,6 +21,9 @@ const filesWithTextButtons = new Set([
   "components/library/EditFieldForm.tsx",
   // The words of a destructive confirmation (owner, 2026-12-09).
   "components/ui/ConfirmDialog.tsx",
+  // The download hours modal (owner, 2026-12-19): Apply is the form's submit
+  // and Close ends the editing; only Apply saves.
+  "components/DownloadHoursDialog.tsx",
 ]);
 
 function sourceFiles(directory: string): string[] {

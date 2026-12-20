@@ -19,6 +19,12 @@ const dateTimeFormatter = new Intl.DateTimeFormat(locale, {
   timeZone: "UTC",
 });
 
+const timeFormatter = new Intl.DateTimeFormat(locale, {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+
 const relativeTimeFormatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
 
 const integerFormatters = {
@@ -52,6 +58,20 @@ export function formatDate(value: DateInput): string {
 export function formatDateTime(value: DateInput): string {
   const date = toDate(value);
   return date === null ? t.states.unknown : dateTimeFormatter.format(date);
+}
+
+/**
+ * A time of day in the UI locale, such as `2:32 PM`, on a clock that is
+ * `utcOffsetMinutes` ahead of UTC. The server states the offset of the zone
+ * it means (the container's own), so the browser's zone is never assumed.
+ */
+export function formatTime(value: DateInput, utcOffsetMinutes = 0): string {
+  const date = toDate(value);
+  if (date === null) {
+    return t.states.unknown;
+  }
+  const onThatClock = new Date(date.getTime() + utcOffsetMinutes * 60_000);
+  return timeFormatter.format(onThatClock);
 }
 
 /** A past or future moment in the units people read. */

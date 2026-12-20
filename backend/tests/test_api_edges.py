@@ -247,7 +247,7 @@ class TestDeleteEdges:
             upstream=[],
             hub=HubBlock(),
         )
-        state.status = "cancelled"
+        state.status = "paused"
         write_job_state(config, state)
 
         with TestClient(app) as c:

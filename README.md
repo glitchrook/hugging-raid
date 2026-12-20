@@ -14,6 +14,7 @@ Key properties:
 - **Resumable, verified downloads.** Downloads use `huggingface_hub` with configurable parallel file workers, support pause/resume and automatic resume after a restart, and verify file integrity locally.
 - **Spin-down friendly.** Routine library loads, detail views and background polling read a cache under `/config/details` and never touch the archive disks until container startup, a manual rescan, or an active job.
 - **Upstream awareness and editable metadata.** Check one model or the whole library for newer upstream commits (manually or on a schedule), and override derived metadata or tags in `/config/edits` without modifying `/models`.
+- **Download hours.** One window a day in which jobs download, in the container's time zone. Outside it, Start, Update and Resume wait as *Scheduled* and say when they begin; a job running when the window ends is *Suspended* and continues at the next one. **Start now** runs a scheduled job at once. Set it from the clock in the header.
 - **Finished archives stay untouched.** Nothing alters a completed model directory unless you explicitly run Update or Delete.
 
 **What it is not:** Hugging Raid does not run inference, convert weights or serve models over an API. Mount `/models` read-only into your inference or image-generation containers instead.
@@ -65,7 +66,7 @@ The web UI answers on `http://localhost:8080` and stores data under `./.data/con
 
 | Container path | Purpose |
 |---|---|
-| `/config` | Job state, read cache (`/config/details`), metadata overrides (`/config/edits`), upstream check records (`/config/updates`), `HF_HOME` scratch (`/config/hf`) and unprivileged `HOME` (`/config/home`). Must be writable by `PUID:PGID` (the container exits with code `2` if it cannot write there). |
+| `/config` | Job state, read cache (`/config/details`), metadata overrides (`/config/edits`), upstream check records (`/config/updates`), the download hours (`/config/download-hours.json`), `HF_HOME` scratch (`/config/hf`) and unprivileged `HOME` (`/config/home`). Must be writable by `PUID:PGID` (the container exits with code `2` if it cannot write there). |
 | `/models` | Archived repositories only, at `/models/<owner>--<model-name>/`. If `/models` is read-only or not writable by `PUID:PGID`, the container logs a warning and starts in read-only mode. |
 
 ### Configuration
@@ -76,6 +77,7 @@ The web UI answers on `http://localhost:8080` and stores data under `./.data/con
 | `PGID` | `1000` | GID the application runs as (`100` on Unraid). `0` is refused. |
 | `UMASK` | `022` | Octal umask for created files (`022` -> `0644`/`0755`; `002` -> `0664`/`0775` for multi-user shares). |
 | `HF_TOKEN` | *(empty)* | Optional Hugging Face token for gated or private repositories. Read from the environment only; redacted from logs, never returned by the API and never written to disk. |
+| `TZ` | `Europe/Amsterdam` | Time zone name. The download hours are read in it, so `22:00` is ten at night where you are. Unraid does not pass its own time zone to a container. |
 | `HFRAID_DOWNLOAD_WORKERS` | `4` | Number of files downloaded concurrently per job (minimum `1`). Adjust to suit your storage array. |
 | `HFRAID_UPDATE_CHECK_HOURS` | `0` | Interval in hours for automatic upstream update checks across complete archives (`0` disables periodic checks). |
 | `HFRAID_ACCESS_LOG` | `quiet` | `quiet` omits successful static-file requests and API polls; `full` logs every HTTP access line. |
@@ -88,6 +90,15 @@ The container starts as root to apply best-effort ownership on `/config` (recurs
 ```bash
 docker compose run --rm hugging-raid sh
 ```
+
+### Download hours
+
+Open the clock in the header to set the two times of day between which jobs may download. `22:00` to `04:00` crosses midnight; `07:00` to `12:00` does not. With the schedule off (or the two times equal) every hour is allowed.
+
+- **Outside the hours**, Start, Update and Resume give the job the status `scheduled`. Its row says so, and offers **Start now** (run it at once, whatever the clock says) and **Pause**.
+- **When the hours end**, a running job is made `suspended`. It keeps the files that arrived and begins again by itself when the window opens.
+- **Paused** is yours alone: the clock never resumes a job you paused. Resume it by hand.
+- The modal shows the zone the container uses and its current time. Update checks ignore the hours.
 
 ### Pointing another container at an archived model
 

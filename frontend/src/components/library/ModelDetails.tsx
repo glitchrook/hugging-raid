@@ -3,7 +3,8 @@ import { ApiError } from "../../api/client";
 import { getDetail } from "../../api/endpoints";
 import type { ModelDetail } from "../../api/endpoints";
 import { useAsync } from "../../hooks/useAsync";
-import { isJobRunning, missingRowPollMs, useModelJob } from "../../jobs/store";
+import { isJobRunning, isWaitingKind, missingRowPollMs, useModelJob } from "../../jobs/store";
+import type { JobEntryKind } from "../../jobs/store";
 import { t } from "../../i18n";
 import type { Route } from "../../navigation";
 import { DetailJobBlock } from "../jobs/JobBlock";
@@ -46,10 +47,7 @@ export function ModelDetails({
   const modelJob = useModelJob(dirName);
   const jobOutcome = modelJob?.kind ?? null;
   const jobRunning = modelJob !== null && isJobRunning(modelJob);
-  const ended =
-    jobOutcome === "complete" || jobOutcome === "failed" || jobOutcome === "cancelled"
-      ? jobOutcome
-      : null;
+  const ended = jobOutcome !== null && endedKind(jobOutcome) ? jobOutcome : null;
   const loadAgain = useCallback(() => {
     setSavedDetail(null);
     setReloadKey((current) => current + 1);
@@ -156,4 +154,9 @@ export function ModelDetails({
       </article>
     </section>
   );
+}
+
+/** Complete, failed, paused, or waiting for the download hours (D31). */
+function endedKind(kind: JobEntryKind): boolean {
+  return kind === "complete" || kind === "failed" || kind === "paused" || isWaitingKind(kind);
 }

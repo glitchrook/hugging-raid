@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { useJobs } from "../jobs/store";
+import { isWaitingKind, useJobs } from "../jobs/store";
 
 /**
  * Calls `onFinished` once for each job the store sees reach a terminal state
- * (complete, failed or cancelled), so the archive scan behind the Library can
+ * (complete, failed or paused), so the archive scan behind the Library can
  * run again: a row drawn while its job ran still says "unknown" for everything
  * the manifest holds, and the manifest is written only when the job ends.
  */
@@ -14,7 +14,10 @@ export function useFinishedJobs(onFinished: () => void): void {
   useEffect(() => {
     for (const entry of jobs) {
       const finished =
-        entry.kind === "complete" || entry.kind === "failed" || entry.kind === "cancelled";
+        entry.kind === "complete" ||
+        entry.kind === "failed" ||
+        entry.kind === "paused" ||
+        isWaitingKind(entry.kind);
       if (finished && !seen.current.has(entry.repoId)) {
         seen.current.add(entry.repoId);
         onFinished();

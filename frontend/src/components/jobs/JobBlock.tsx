@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { JobView } from "../../api/endpoints";
-import { hasVanishedJob, isJobRunning, useModelJob } from "../../jobs/store";
+import { hasVanishedJob, isJobRunning, isWaitingKind, useModelJob } from "../../jobs/store";
 import type { JobEntry, JobEntryKind } from "../../jobs/store";
 import { t } from "../../i18n";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
 import { Spinner } from "../ui/Spinner";
 import { IconButton } from "../ui/IconButton";
-import { AlertIcon, CheckIcon, PauseIcon, SpinnerIcon } from "../ui/icons";
+import { AlertIcon, CheckIcon, ClockIcon, PauseIcon, SpinnerIcon } from "../ui/icons";
 import { JobProgress } from "./JobProgress";
 import { TerminalJobNotice } from "./TerminalJobNotice";
 import { useJobActions } from "./useJobActions";
@@ -34,8 +34,10 @@ export function JobBlock({ entry }: JobBlockProps) {
         <span className="job-block-icon" data-kind={entry.kind}>
           {entry.kind === "complete" ? (
             <CheckIcon />
-          ) : entry.kind === "failed" || entry.kind === "cancelled" ? (
+          ) : entry.kind === "failed" || entry.kind === "paused" ? (
             <AlertIcon />
+          ) : entry.kind === "scheduled" || entry.kind === "suspended" ? (
+            <ClockIcon />
           ) : (
             <SpinnerIcon />
           )}
@@ -134,7 +136,7 @@ export function DetailJobBlock({
 }
 
 function isTerminalKind(kind: JobEntryKind): boolean {
-  return kind === "complete" || kind === "failed" || kind === "cancelled";
+  return kind === "complete" || kind === "failed" || kind === "paused" || isWaitingKind(kind);
 }
 
 function stateText(entry: JobEntry): string {

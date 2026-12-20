@@ -12,7 +12,19 @@ export type JobEventSource = {
 export type JobEventSourceFactory = (url: string) => JobEventSource;
 
 export type JobEntryKind =
-  "connecting" | "live" | "reconnecting" | "complete" | "failed" | "cancelled";
+  | "connecting"
+  | "live"
+  | "reconnecting"
+  | "complete"
+  | "failed"
+  | "paused"
+  | "scheduled"
+  | "suspended";
+
+/** The kinds that wait for the download hours and begin by themselves (D31). */
+export function isWaitingKind(kind: JobEntryKind): boolean {
+  return kind === "scheduled" || kind === "suspended";
+}
 
 export type JobEntry = {
   repoId: string;
@@ -177,7 +189,7 @@ function onDoneFrame(entry: StoreEntry, done: JobDone): void {
   entry.dirName = done.dir_name;
   if (entry.job !== null) {
     entry.error = done.error ?? entry.job.error ?? null;
-    if (done.outcome === "failed" || done.outcome === "cancelled") {
+    if (done.outcome === "failed" || done.outcome === "paused") {
       entry.job = { ...entry.job, status: done.outcome, running: false };
     }
   } else {
@@ -266,7 +278,7 @@ function removeEntry(repoId: string): void {
 }
 
 function isTerminal(kind: JobEntryKind): boolean {
-  return kind === "complete" || kind === "failed" || kind === "cancelled";
+  return kind === "complete" || kind === "failed" || kind === "paused" || isWaitingKind(kind);
 }
 
 async function syncModels(models: ModelCard[], version: number): Promise<void> {
@@ -287,35 +299,77 @@ async function syncModels(models: ModelCard[], version: number): Promise<void> {
     ensureRunning(repoId, model.dir_name);
   }
 
+  // A model with no repository id yet (its manifest is not written) and a
+  // model whose job waits for the download hours: one detail read tells the
+  // store which job it is.
+  const toIdentify = new Map<string, ModelCard>();
   for (const model of withoutRepoId) {
+    toIdentify.set(model.dir_name, model);
+  }
+  for (const model of models) {
+    if (model.job_status === "scheduled" || model.job_status === "suspended") {
+      toIdentify.set(model.dir_name, model);
+    }
+  }
+
+  for (const [dirName, model] of toIdentify) {
     if (version !== storeVersion) {
       return;
     }
-    const existing = [...entries.values()].find((entry) => entry.dirName === model.dir_name);
+    const existing = [...entries.values()].find((entry) => entry.dirName === dirName);
+    const waiting =
+      model.job_status === "scheduled" || model.job_status === "suspended"
+        ? model.job_status
+        : null;
     if (existing !== undefined) {
-      if (!isTerminal(existing.kind)) {
+      // A job that began by itself when the window opened is followed again.
+      if (isWaitingKind(existing.kind) && waiting === null) {
+        existing.kind = "connecting";
+        closeStream(existing);
+        openStream(existing);
+      } else if (!isTerminal(existing.kind)) {
         openStream(existing);
       }
       continue;
     }
     let detail;
     try {
-      detail = await getDetail(model.dir_name);
+      detail = await getDetail(dirName);
     } catch {
       continue;
     }
-    if (
-      version !== storeVersion ||
-      detail.state !== "in_progress" ||
-      detail.repo_id === null ||
-      detail.repo_id === undefined
-    ) {
+    const job = detail.job;
+    const repoId = job?.repo_id;
+    if (version !== storeVersion || job === null || job === undefined || !repoId) {
       continue;
     }
-    ensureRunning(detail.repo_id, detail.dir_name, detail.job ?? null);
+    if (waiting === null) {
+      if (detail.state !== "in_progress" || detail.repo_id == null) {
+        continue;
+      }
+      ensureRunning(detail.repo_id, detail.dir_name, job);
+      continue;
+    }
+    // A row must say the job waits, and offer Start now or Pause: the entry
+    // carries the job, as a terminal state that nothing streams.
+    const entry = defaultEntry(repoId, job.dir_name ?? dirName);
+    entry.kind = waiting;
+    entry.job = job;
+    entry.error = job.error ?? null;
+    entries.set(repoId, entry);
   }
 
+  const byDirName = new Map(models.map((model) => [model.dir_name, model]));
   for (const [repoId, entry] of entries) {
+    if (isWaitingKind(entry.kind)) {
+      // It began, was paused or was deleted: the list no longer says it waits.
+      const model = byDirName.get(entry.dirName);
+      const status = model?.job_status ?? null;
+      if (status !== "scheduled" && status !== "suspended") {
+        removeEntry(repoId);
+      }
+      continue;
+    }
     if (
       !running.has(repoId) &&
       !runningDirNames(models).has(entry.dirName) &&
@@ -360,6 +414,65 @@ async function refreshModels(): Promise<void> {
   });
   modelsRequest = request;
   return request;
+}
+
+/**
+ * The Library read its list again (it is polled): bring the jobs that wait
+ * for the download hours in line with it (D31). One that began by itself when
+ * the window opened is followed again; one the owner paused, or whose model
+ * was deleted, leaves the store; one the list says waits and the store does
+ * not know yet is read once and added, so its row can say so and offer Start
+ * now. Nothing else is touched: a running job is followed where it starts.
+ */
+export async function syncWaitingJobs(models: ModelCard[]): Promise<void> {
+  const version = storeVersion;
+  const byDirName = new Map(models.map((model) => [model.dir_name, model]));
+  for (const [repoId, entry] of entries) {
+    if (!isWaitingKind(entry.kind)) {
+      continue;
+    }
+    const model = byDirName.get(entry.dirName);
+    const status = model?.job_status ?? null;
+    if (status === "scheduled" || status === "suspended") {
+      continue;
+    }
+    if (model?.state === "in_progress") {
+      entry.kind = "connecting";
+      closeStream(entry);
+      openStream(entry);
+    } else {
+      removeEntry(repoId);
+    }
+  }
+  for (const model of models) {
+    if (version !== storeVersion) {
+      return;
+    }
+    const waiting =
+      model.job_status === "scheduled" || model.job_status === "suspended"
+        ? model.job_status
+        : null;
+    if (waiting === null || [...entries.values()].some((e) => e.dirName === model.dir_name)) {
+      continue;
+    }
+    let detail;
+    try {
+      detail = await getDetail(model.dir_name);
+    } catch {
+      continue;
+    }
+    const job = detail.job;
+    const repoId = job?.repo_id;
+    if (version !== storeVersion || job === null || job === undefined || !repoId) {
+      continue;
+    }
+    const entry = defaultEntry(repoId, job.dir_name ?? model.dir_name);
+    entry.kind = waiting;
+    entry.job = job;
+    entry.error = job.error ?? null;
+    entries.set(repoId, entry);
+  }
+  publish();
 }
 
 /** Begin following every running job in the archive, once for this store. */

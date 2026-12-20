@@ -268,10 +268,10 @@ describe("a job on its model's detail page", () => {
     source.emitDone({
       repo_id: "org/model",
       dir_name: "org--model",
-      outcome: "cancelled",
+      outcome: "paused",
       error: null,
     });
-    expect(await screen.findByText(t.job.canceled)).toBeInTheDocument();
+    expect(await screen.findByText(t.job.paused)).toBeInTheDocument();
     expect(screen.queryByText(t.activity.pausing)).not.toBeInTheDocument();
   });
 
@@ -453,18 +453,18 @@ describe("a job on its model's detail page", () => {
     expect(requests.filter((request) => request.method === "POST")).toHaveLength(0);
   });
 
-  it("says canceled in bold, and the header offers delete", async () => {
+  it("says paused in bold, and the header offers delete", async () => {
     renderJobRoute();
     const source = await runningSource();
     await screen.findByRole("heading", { level: 3, name: "org/model" });
     source.emitDone({
       repo_id: "org/model",
       dir_name: "org--model",
-      outcome: "cancelled",
+      outcome: "paused",
       error: null,
     });
 
-    expect((await screen.findByText(t.job.canceled)).tagName).toBe("STRONG");
+    expect((await screen.findByText(t.job.paused)).tagName).toBe("STRONG");
     expect(within(pageHeader()).getByRole("button", { name: t.states.delete })).toBeInTheDocument();
     expect(within(block()).queryByRole("button", { name: t.states.delete })).toBeNull();
   });

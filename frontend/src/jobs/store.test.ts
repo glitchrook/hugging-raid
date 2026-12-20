@@ -6,6 +6,7 @@ import {
   reattachDelayMs,
   resetJobStore,
   startFollowingJobs,
+  syncWaitingJobs,
   focusJob,
   getJobsSnapshot,
 } from "./store";
@@ -217,5 +218,81 @@ describe("the job store", () => {
     await Promise.resolve();
 
     expect(requests).toHaveLength(1);
+  });
+});
+
+describe("a job that waits for the download hours (D31)", () => {
+  const waitingCard: ModelCard = {
+    dir_name: "org--model",
+    repo_id: null,
+    state: "incomplete",
+    job_status: "scheduled",
+  };
+  const waitingJob = {
+    ...job,
+    status: "scheduled",
+    running: false,
+    error: "waiting for the download hours to open",
+  };
+
+  it("is known from its row at start, so the row can say so and offer Start now", async () => {
+    mockApi({
+      "GET /api/models": () => modelsResponse([waitingCard]),
+      "GET /api/models/org--model": () =>
+        jsonResponse({
+          dir_name: "org--model",
+          state: "incomplete",
+          repo_id: null,
+          job: waitingJob,
+        }),
+    });
+
+    await startFollowingJobs();
+
+    expect(getJobsSnapshot().jobs[0]).toMatchObject({
+      repoId: "org/model",
+      dirName: "org--model",
+      kind: "scheduled",
+    });
+    expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
+  it("is followed again when the polled list says it began by itself", async () => {
+    mockApi({
+      "GET /api/models/org--model": () =>
+        jsonResponse({
+          dir_name: "org--model",
+          state: "incomplete",
+          repo_id: null,
+          job: waitingJob,
+        }),
+    });
+    await syncWaitingJobs([waitingCard]);
+
+    await syncWaitingJobs([{ ...waitingCard, state: "in_progress", job_status: null }]);
+
+    expect(FakeEventSource.instances.map((source) => source.url)).toEqual([
+      "/api/jobs/org%2Fmodel/events",
+    ]);
+    expect(getJobsSnapshot().jobs[0]?.kind).toBe("connecting");
+  });
+
+  it("leaves the store when the owner paused it or its model was deleted", async () => {
+    mockApi({
+      "GET /api/models/org--model": () =>
+        jsonResponse({
+          dir_name: "org--model",
+          state: "incomplete",
+          repo_id: null,
+          job: waitingJob,
+        }),
+    });
+    await syncWaitingJobs([waitingCard]);
+    await syncWaitingJobs([{ ...waitingCard, job_status: null }]);
+    expect(getJobsSnapshot().jobs).toHaveLength(0);
+
+    await syncWaitingJobs([waitingCard]);
+    await syncWaitingJobs([]);
+    expect(getJobsSnapshot().jobs).toHaveLength(0);
   });
 });

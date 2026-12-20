@@ -36,7 +36,7 @@
           "status": {
             "enum": [
               "cancelling",
-              "cancelled",
+              "paused",
               "failed"
             ],
             "title": "Status",
@@ -124,6 +124,98 @@
           "deleted"
         ],
         "title": "DeleteResponse",
+        "type": "object"
+      },
+      "DownloadHoursPutRequest": {
+        "description": "The body of ``PUT /api/download-hours``: two times of day, ``HH:MM``.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "DownloadHoursPutRequest",
+        "type": "object"
+      },
+      "DownloadHoursResponse": {
+        "description": "The download hours (D30), and whether the window is open right now.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "next_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Change"
+          },
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "zone": {
+            "$ref": "#/components/schemas/DownloadHoursZone"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "enabled",
+          "open",
+          "zone"
+        ],
+        "title": "DownloadHoursResponse",
+        "type": "object"
+      },
+      "DownloadHoursZone": {
+        "description": "The zone the download hours are read in: the container's own ``TZ``.",
+        "properties": {
+          "known": {
+            "title": "Known",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "now": {
+            "title": "Now",
+            "type": "string"
+          },
+          "utc_offset_minutes": {
+            "title": "Utc Offset Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "known",
+          "now",
+          "utc_offset_minutes"
+        ],
+        "title": "DownloadHoursZone",
         "type": "object"
       },
       "EditsPutRequest": {
@@ -551,7 +643,9 @@
             "enum": [
               "complete",
               "failed",
-              "cancelled"
+              "paused",
+              "scheduled",
+              "suspended"
             ],
             "title": "Outcome",
             "type": "string"
@@ -681,6 +775,11 @@
             "title": "Is Update",
             "type": "boolean"
           },
+          "override_schedule": {
+            "default": false,
+            "title": "Override Schedule",
+            "type": "boolean"
+          },
           "repo_id": {
             "title": "Repo Id",
             "type": "string"
@@ -723,7 +822,9 @@
             "enum": [
               "in_progress",
               "failed",
-              "cancelled"
+              "paused",
+              "scheduled",
+              "suspended"
             ],
             "title": "Status",
             "type": "string"
@@ -786,6 +887,24 @@
             },
             "title": "Format",
             "type": "array"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in_progress",
+                  "failed",
+                  "paused",
+                  "scheduled",
+                  "suspended"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Status"
           },
           "license": {
             "anyOf": [
@@ -1006,6 +1125,24 @@
                 "type": "null"
               }
             ]
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in_progress",
+                  "failed",
+                  "paused",
+                  "scheduled",
+                  "suspended"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Status"
           },
           "license": {
             "anyOf": [
@@ -1509,7 +1646,13 @@
             "type": "string"
           },
           "status": {
-            "const": "in_progress",
+            "enum": [
+              "in_progress",
+              "failed",
+              "paused",
+              "scheduled",
+              "suspended"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -1803,6 +1946,72 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/download-hours": {
+      "get": {
+        "description": "The download hours (D30), the zone they are read in, and whether the window is open.",
+        "operationId": "read_hours_route_api_download_hours_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadHoursResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Read Hours Route"
+      },
+      "put": {
+        "description": "Save the download hours (D30). Two equal times mean no schedule.\n\nThe jobs are brought in line with the new hours at once: a window that\njust closed suspends what runs, one that just opened starts what waits.",
+        "operationId": "put_download_hours_api_download_hours_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadHoursPutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadHoursResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Put Download Hours"
+      }
+    },
     "/api/health": {
       "get": {
         "description": "Liveness, with the application version so the UI can show it.",
@@ -2440,6 +2649,66 @@
           }
         },
         "summary": "Put Model Edits"
+      }
+    },
+    "/api/models/{dir_name}/start-now": {
+      "post": {
+        "description": "Run a ``scheduled`` job now, outside the download hours (D31).\n\nOnly a job that waits for the window can be started this way; it then\nruns to its end whatever the clock says.",
+        "operationId": "start_model_now_api_models__dir_name__start_now_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dir_name",
+            "required": true,
+            "schema": {
+              "title": "Dir Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request could not be validated."
+          }
+        },
+        "summary": "Start Model Now"
       }
     },
     "/api/models/{dir_name}/update": {

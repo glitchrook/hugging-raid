@@ -18,6 +18,9 @@ services:
       UMASK: "${UMASK:-022}"
       HFRAID_ACCESS_LOG: "${HFRAID_ACCESS_LOG:-quiet}"
       HFRAID_DOWNLOAD_WORKERS: "${HFRAID_DOWNLOAD_WORKERS:-4}"
+      # The zone of the download hours (D30) and of every timestamp the app writes
+      # in local time. Unraid does not pass its own TZ to a container.
+      TZ: "${TZ:-Europe/Amsterdam}"
       # The one optional token source, and never a value in this file.
       HF_TOKEN: "${HF_TOKEN:-}"
     volumes:

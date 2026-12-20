@@ -1,5 +1,6 @@
 import type { ModelCard, UpdateRecord } from "../../api/endpoints";
 import { formatRelativeTime, t } from "../../i18n";
+import { isWaitingKind } from "../../jobs/store";
 import type { JobEntry } from "../../jobs/store";
 
 export type DisplayModelState = "complete" | "partial" | "in_progress" | "incomplete";
@@ -82,8 +83,14 @@ export function liveStateLabel(
   }
   const state = liveModelState(model, entry);
   const status = entry?.kind ?? jobStatus;
-  if (status === "cancelled") {
+  if (status === "paused") {
     return t.states.paused;
+  }
+  if (status === "scheduled") {
+    return t.states.scheduled;
+  }
+  if (status === "suspended") {
+    return t.states.suspended;
   }
   if (state === "incomplete" && status === "failed") {
     return t.states.failed;
@@ -105,10 +112,21 @@ export function canUpdateArchive(
   if (state !== "complete" && state !== "partial") {
     return false;
   }
-  if (entry !== null && (jobRunning(entry) || entry.pausing || entry.kind === "cancelled")) {
+  const jobKind = entry?.kind ?? jobStatus;
+  if (
+    entry !== null &&
+    (jobRunning(entry) || entry.pausing || entry.kind === "paused" || isWaitingKind(entry.kind))
+  ) {
     return false;
   }
-  return (entry?.kind ?? jobStatus) !== "cancelled";
+  // A job that waits for the download hours sits on the archive as a paused
+  // one does: an Update would download again instead of continuing.
+  return jobKind !== "paused" && !waitsForTheHours(jobKind);
+}
+
+/** Is this a job status that waits for the download hours (D31)? */
+export function waitsForTheHours(kind: string | null | undefined): boolean {
+  return kind === "scheduled" || kind === "suspended";
 }
 
 /** The values behind one badge each; an empty list means "unknown". */

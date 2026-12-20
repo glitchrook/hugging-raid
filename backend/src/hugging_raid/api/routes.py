@@ -46,11 +46,14 @@ from hugging_raid.api.schemas import (
     CheckProgress,
     CheckRequest,
     DeleteResponse,
+    DownloadHoursPutRequest,
+    DownloadHoursResponse,
     EditsPutRequest,
     EditsResponse,
     HealthResponse,
     HubSearchModel,
     JobDone,
+    JobStatus,
     JobView,
     ModelCard,
     ModelDetail,
@@ -71,6 +74,10 @@ from hugging_raid.archive.detail_cache import (
     refresh_all_copies,
     remove_detail_cache,
     write_detail_cache,
+)
+from hugging_raid.archive.download_hours import (
+    DownloadHours,
+    write_download_hours,
 )
 from hugging_raid.archive.edits import UserEdits, delete_edits, read_edits, write_edits
 from hugging_raid.archive.manifest import (
@@ -101,7 +108,7 @@ from hugging_raid.hub.contract import (
     HubError,
     RepoNotFound,
 )
-from hugging_raid.jobs.state import JOB_STATE_SUFFIX, jobs_dir, read_job_state
+from hugging_raid.jobs.state import JOB_STATE_SUFFIX, WAITING_STATUSES, jobs_dir, read_job_state
 from hugging_raid.jobs.worker import (
     MAX_SEARCH_OFFSET,
     AlreadyArchived,
@@ -207,6 +214,8 @@ def _copied_cards(config_dir: Path) -> tuple[ScanResult, list[ModelCard]]:
         if summary.state != "complete" and state is not None and state.status == "in_progress":
             summary.state = "in_progress"
         card = ModelCard(**summary.model_dump())
+        if state is not None and state.status in WAITING_STATUSES:
+            card.job_status = state.status
         # The last check's answer rides along whatever the model's state is; a
         # missing or unreadable record is None and never breaks the listing.
         card.update = read_update(config_dir, cache.dir_name)
@@ -278,6 +287,7 @@ def _model_detail(safe: str, manager: Manager, settings: AppSettings) -> ModelDe
         _fill_derived(detail, copied, cached.classification())
         detail.update = read_update(settings.config_dir, safe)
         _apply_edits(detail, settings.config_dir, safe)
+        _attach_waiting_job(detail, settings.config_dir, safe, manager)
         return detail
     if not model_dir.is_dir() or model_dir.is_symlink():
         raise HTTPException(status_code=404, detail=f"no model directory named {safe!r}")
@@ -297,9 +307,12 @@ def _model_detail(safe: str, manager: Manager, settings: AppSettings) -> ModelDe
         _apply_edits(detail, settings.config_dir, safe)
         # The slow read has been made once: keep it, for the next open.
         write_detail_cache(settings.config_dir, safe, manifest, classification)
+        _attach_waiting_job(detail, settings.config_dir, safe, manager)
         return detail
     state = read_job_state(jobs_dir(settings.config_dir) / (safe + JOB_STATE_SUFFIX))
     if state is not None:
+        if state.status in WAITING_STATUSES:
+            detail.job_status = state.status
         view = manager.job_view(state.repo_id)
         if view is not None:
             detail.job = JobView(**asdict(view))
@@ -365,7 +378,7 @@ async def start_model(body: StartRequest, manager: Manager) -> StartResponse:
     except (JobError, HubError, InvalidRepoId) as exc:
         raise _translate(exc) from exc
     return StartResponse(
-        repo_id=state.repo_id, dir_name=model_dir_name(state.repo_id), status="in_progress"
+        repo_id=state.repo_id, dir_name=model_dir_name(state.repo_id), status=state.status
     )
 
 
@@ -443,7 +456,7 @@ async def _job_event_frames(
     without a ``done`` frame: there is nothing left to report an outcome for.
     """
     last_payload: str | None = None
-    last_status: Literal["in_progress", "failed", "cancelled"] | None = None
+    last_status: JobStatus | None = None
     last_job_event = 0.0
     last_frame = time.monotonic()
     while True:
@@ -471,10 +484,20 @@ async def _job_event_frames(
                     JobDone(repo_id=repo_id, dir_name=dir_name, outcome="failed", error=view.error)
                 )
                 return
-            if view.status == "cancelled":
+            if view.status == "paused":
+                yield _done_frame(
+                    JobDone(repo_id=repo_id, dir_name=dir_name, outcome="paused", error=view.error)
+                )
+                return
+            if view.status in ("scheduled", "suspended"):
+                # It waits for the download hours (D31): the stream has nothing
+                # more to say until it begins, which is a new stream.
                 yield _done_frame(
                     JobDone(
-                        repo_id=repo_id, dir_name=dir_name, outcome="cancelled", error=view.error
+                        repo_id=repo_id,
+                        dir_name=dir_name,
+                        outcome=view.status,
+                        error=view.error,
                     )
                 )
                 return
@@ -559,6 +582,75 @@ async def cancel_job(repo_id: str, manager: Manager) -> CancelResponse:
     except (JobError, InvalidRepoId) as exc:
         raise _translate(exc) from exc
     return CancelResponse(repo_id=repo_id, status=outcome)
+
+
+@router.get("/download-hours", response_model=DownloadHoursResponse)
+async def read_hours_route(manager: Manager, settings: AppSettings) -> DownloadHoursResponse:
+    """The download hours (D30), the zone they are read in, and whether the window is open."""
+    return DownloadHoursResponse.model_validate(manager.download_hours_view())
+
+
+@router.put(
+    "/download-hours",
+    response_model=DownloadHoursResponse,
+    responses={422: {"model": ErrorEnvelope}},
+)
+async def put_download_hours(
+    body: DownloadHoursPutRequest, manager: Manager, settings: AppSettings
+) -> DownloadHoursResponse:
+    """Save the download hours (D30). Two equal times mean no schedule.
+
+    The jobs are brought in line with the new hours at once: a window that
+    just closed suspends what runs, one that just opened starts what waits.
+    """
+    try:
+        hours = DownloadHours.of(body.start, body.end)
+    except ValueError as exc:
+        # Not the validator's sentence: it quotes the value, and a 422 never
+        # echoes the request body.
+        raise HTTPException(
+            status_code=422, detail="start and end must be times of day written HH:MM"
+        ) from exc
+    try:
+        write_download_hours(settings.config_dir, hours)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Internal server error.") from exc
+    logger.info(
+        "download hours saved: from=%s, to=%s (%s)",
+        hours.start_text,
+        hours.end_text,
+        "enabled" if hours.enabled else "disabled",
+    )
+    began = await manager.apply_schedule()
+    if began:
+        logger.info("download hours: %d waiting job(s) began", began)
+    return DownloadHoursResponse.model_validate(manager.download_hours_view())
+
+
+@router.post(
+    "/models/{dir_name}/start-now",
+    response_model=StartResponse,
+    responses={404: {"model": ErrorEnvelope}, 409: {"model": ErrorEnvelope}},
+)
+async def start_model_now(dir_name: str, manager: Manager) -> StartResponse:
+    """Run a ``scheduled`` job now, outside the download hours (D31).
+
+    Only a job that waits for the window can be started this way; it then
+    runs to its end whatever the clock says.
+    """
+    safe = _require_dir_name(dir_name)
+    state_file = _state_file_by_name(manager.settings.config_dir, safe)
+    state = read_job_state(state_file)
+    if state is None:
+        raise HTTPException(status_code=404, detail=f"no scheduled job exists for {safe}")
+    try:
+        state = await manager.start_now(state.repo_id)
+    except (JobError, InvalidRepoId) as exc:
+        code = 409 if isinstance(exc, JobError) else 422
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return StartResponse(
+        repo_id=state.repo_id, dir_name=model_dir_name(state.repo_id), status=state.status
+    )
 
 
 @router.delete(
@@ -671,7 +763,7 @@ async def update_model(dir_name: str, body: UpdateRequest, manager: Manager) -> 
     except (JobError, HubError, InvalidRepoId) as exc:
         raise _translate(exc) from exc
     return StartResponse(
-        repo_id=state.repo_id, dir_name=model_dir_name(state.repo_id), status="in_progress"
+        repo_id=state.repo_id, dir_name=model_dir_name(state.repo_id), status=state.status
     )
 
 
@@ -744,6 +836,24 @@ def _require_archived(settings: Settings, dir_name: str) -> str:
     if read_manifest(model_dir) is None:
         raise HTTPException(status_code=404, detail=f"{safe} is not an archived model")
     return safe
+
+
+def _attach_waiting_job(
+    detail: ModelDetail, config_dir: Path, dir_name: str, manager: JobManager
+) -> None:
+    """Ride a job that waits for the download hours along on a complete archive.
+
+    A finished archive's Detail is answered from the scan's copy (D29), which
+    knows nothing of jobs. A job of it that is ``scheduled`` or ``suspended``
+    (an Update, D31) must still be seen: the row says so and offers Resume.
+    """
+    state = read_job_state(_state_file_by_name(config_dir, dir_name))
+    if state is None or state.status not in WAITING_STATUSES:
+        return
+    detail.job_status = state.status
+    view = manager.job_view(state.repo_id)
+    if view is not None:
+        detail.job = JobView(**asdict(view))
 
 
 def _state_file_by_name(config_dir: Path, dir_name: str) -> Path:

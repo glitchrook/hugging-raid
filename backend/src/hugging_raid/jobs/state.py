@@ -31,6 +31,12 @@ _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 #: The status of one selected file.
 FileStatus = Literal["pending", "downloaded", "done"]
 
+#: Every status a job can have (MILESTONES.md section 3, "State of a job").
+JobStatusName = Literal["in_progress", "failed", "paused", "scheduled", "suspended"]
+#: The statuses that wait for the download hours to open and then begin by
+#: themselves (D31). A ``paused`` job never does.
+WAITING_STATUSES: Final = ("scheduled", "suspended")
+
 
 def jobs_dir(config_dir: Path) -> Path:
     """Where job state lives under *config_dir*."""
@@ -96,14 +102,28 @@ class JobState(BaseModel):
     upstream_files: list[UpstreamFile]
     selected_files: list[SelectedFile]
     hub: HubBlock
-    status: Literal["in_progress", "failed", "cancelled"] = "in_progress"
+    #: ``paused`` is a job the owner stopped, kept so it can be resumed. A
+    #: state file written before the rename says ``cancelled`` for the same
+    #: thing and is read as ``paused``. ``scheduled`` and ``suspended`` wait
+    #: for the download hours to open and begin by themselves (D31).
+    status: JobStatusName = "in_progress"
     error: str | None = None
+    #: True for a job started with "Start now": it runs outside the download
+    #: hours until it ends (D31). Old state files read as False.
+    override_schedule: bool = False
     #: True while this job rewrites the manifest of an already complete archive
     #: (M2 Update). Old state files without the field read as False.
     is_update: bool = False
     hashes: dict[str, HashCacheEntry] = Field(default_factory=dict)
     created_at: str
     updated_at: str
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _cancelled_reads_as_paused(cls, value: object) -> object:
+        if value == "cancelled":
+            return "paused"
+        return value
 
     @field_validator("revision")
     @classmethod

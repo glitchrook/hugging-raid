@@ -10,6 +10,7 @@ import {
   libraryIdlePollMs,
   libraryPollMs,
   missingRowPollMs,
+  syncWaitingJobs,
   useJobs,
 } from "../jobs/store";
 import { defaultSortDirection, filterModels, sortModels } from "../libraryView";
@@ -57,6 +58,13 @@ export function Library({ view, sort, reloadKey, onNavigate }: LibraryProps) {
   const state = useAsync(load, reloadKey, { keepPrevious: true });
   const updateCheck = useUpdateCheck(state.reload);
   const result = state.data;
+  // A job that waited for the download hours begins by itself (D31): the
+  // polled list is what tells the job store, so the row follows it again.
+  useEffect(() => {
+    if (result !== null) {
+      void syncWaitingJobs(result.models).catch(() => undefined);
+    }
+  }, [result]);
   // A job starts before its model directory exists, so the scan that drew this
   // list can lack the model. Without the dock nothing else would bring its row
   // (owner, 2026-12-09): read the list again until every running job has one.

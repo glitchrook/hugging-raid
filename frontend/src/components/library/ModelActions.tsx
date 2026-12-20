@@ -26,7 +26,9 @@ type ModelActionsViewProps = {
  * Always shows the four basic actions in order: View on the Hub (new tab, no
  * confirm), Check for updates (no confirm), Update (with confirm) and Delete
  * (with confirm). When downloading, Pause precedes them; when paused or
- * incomplete, Resume takes Pause's place.
+ * incomplete, Resume takes Pause's place. A job that waits for the download
+ * hours (D31) offers Start now (scheduled only) and Pause, which stops the
+ * waiting, in that same slot.
  */
 export function ModelActionsView({ rowState, actions }: ModelActionsViewProps) {
   const stop = (callback: () => void) => (event: MouseEvent<HTMLButtonElement>) => {
@@ -39,6 +41,25 @@ export function ModelActionsView({ rowState, actions }: ModelActionsViewProps) {
 
   return (
     <>
+      {actions.waiting !== null && (
+        <>
+          {actions.waiting === "scheduled" && (
+            <IconButton
+              icon={<PlayIcon />}
+              label={t.job.startNow}
+              title={t.job.startNowTooltip}
+              disabled={actions.busy}
+              onClick={stop(() => void actions.startNow())}
+            />
+          )}
+          <IconButton
+            icon={<PauseIcon />}
+            label={t.library.actions.pause}
+            disabled={actions.busy || actions.repoId === null}
+            onClick={stop(() => actions.requestAction("pause"))}
+          />
+        </>
+      )}
       {rowState === "in_progress" && (
         // While the pause takes effect the action is a spinner that says so.
         <IconButton

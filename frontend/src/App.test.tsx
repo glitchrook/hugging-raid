@@ -30,6 +30,16 @@ function mockPendingExceptLibrary() {
 
 const revision = "1234567890abcdef1234567890abcdef12345678";
 
+/** No schedule: the download hours are disabled (D30). */
+const downloadHours = {
+  start: "00:00",
+  end: "00:00",
+  enabled: false,
+  open: true,
+  zone: { name: "UTC", known: true, now: "2026-06-08T14:00:00+00:00", utc_offset_minutes: 0 },
+  next_change: null,
+};
+
 const jobFactory: JobEventSourceFactory = (url) =>
   new FakeEventSource(url) as unknown as JobEventSource;
 
@@ -97,6 +107,7 @@ const ROUTES = ["#/library", "#/models/org--model", "#/add", "#/settings", "#/jo
 function mockShell(models: ModelCard[] = []) {
   return mockApi({
     "GET /api/health": () => jsonResponse({ status: "ok", version: "9" }),
+    "GET /api/download-hours": () => jsonResponse(downloadHours),
     "GET /api/models": () => jsonResponse({ models, skipped: [], free_space: 1 }),
     "GET /api/models/org--model": () => jsonResponse(detail),
     "GET /api/jobs/org/model": () =>
@@ -359,6 +370,29 @@ describe("the header", () => {
     const search = screen.getByRole("textbox", { name: t.add.searchLabel });
     expect(search).toHaveValue("llama");
     expect(search).toHaveFocus();
+  });
+
+  it("carries the download hours on every route and opens them in one modal", async () => {
+    mockShell();
+    const { unmount } = render(<App />);
+    const header = screen.getByRole("banner");
+    const clock = within(header).getByRole("button", { name: t.shell.downloadHours });
+    expect(clock).toHaveAttribute("aria-haspopup", "dialog");
+    expect(clock.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(clock);
+
+    expect(await screen.findByRole("dialog", { name: t.hours.title })).toBeInTheDocument();
+    expect(clock).toHaveAttribute("aria-expanded", "true");
+    const enable = await screen.findByRole("checkbox", { name: t.hours.enable });
+    expect(enable).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: t.hours.close }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(clock).toHaveAttribute("aria-expanded", "false");
+    unmount();
   });
 
   it("decorates the header controls without changing their names", () => {

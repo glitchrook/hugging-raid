@@ -248,8 +248,8 @@ def test_a_status_change_is_sent_at_once_even_while_coalesced(
     job_frames = [frame for frame in frames if frame[0] == "event: job"]
     assert [frame[0] for frame in frames] == ["event: job", "event: job", "event: done"]
     assert _data(job_frames[0])["status"] == "in_progress"
-    assert _data(job_frames[1])["status"] == "cancelled"
-    assert _data(frames[-1])["outcome"] == "cancelled"
+    assert _data(job_frames[1])["status"] == "paused"
+    assert _data(frames[-1])["outcome"] == "paused"
 
 
 def test_a_keep_alive_comment_arrives_while_nothing_changes(tmp_path: Path) -> None:
@@ -324,6 +324,7 @@ def test_the_stream_is_documented_with_jobdone_and_jobview(tmp_path: Path) -> No
         "requested_revision",
         "revision",
         "is_update",
+        "override_schedule",
         "selected_files",
     }
 
