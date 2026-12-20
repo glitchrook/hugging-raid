@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -688,3 +688,42 @@ class TestTheEventStream:
 
         assert not reader.is_alive(), "the stream must end when the job is suspended"
         assert _done_payload(lines)["outcome"] == "suspended"
+
+
+class TestACompletingJob:
+    def test_the_job_is_gone_as_soon_as_the_model_reads_complete(self, tmp_path: Path) -> None:
+        # Between the manifest and the end of its task, a job only refreshes
+        # the library's copy (D29). Slow on a CI runner, that gap made a
+        # complete model still answer with a running job.
+        import hugging_raid.jobs.worker as worker_module
+
+        gate = threading.Event()
+        entered = threading.Event()
+        worker_any = cast(Any, worker_module)
+        real_refresh = worker_any.refresh_detail_cache
+
+        def slow_refresh(*args: Any, **kwargs: Any) -> None:
+            entered.set()
+            gate.wait(timeout=10)
+            real_refresh(*args, **kwargs)
+
+        client = FakeHubClient(files=TWO_FILES)
+        clock = Clock(at(14, 0))
+        manager = make_manager(tmp_path, client, clock)
+        original = worker_any.refresh_detail_cache
+        worker_any.refresh_detail_cache = slow_refresh
+        try:
+
+            async def run() -> None:
+                await manager.start("org/model")
+                await asyncio.to_thread(entered.wait, 10)
+                assert read_manifest(tmp_path / "models" / "org--model") is not None
+                assert state_of(manager) is None, "the job state went with the manifest"
+                assert manager.job_view("org/model") is None
+                gate.set()
+                await run_to_completion(manager)
+
+            asyncio.run(run())
+        finally:
+            worker_any.refresh_detail_cache = original
+        assert manager.job_view("org/model") is None

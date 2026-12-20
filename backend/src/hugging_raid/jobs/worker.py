@@ -478,6 +478,9 @@ class JobManager:
         # The status a stop in flight ends with, when it is not ``paused``:
         # ``suspended`` when the download hours ended under a running job.
         self._stop_as: dict[str, JobStatusName] = {}
+        # Jobs whose manifest is written and whose state file is gone, while
+        # their task still refreshes the library's copy: not a job any more.
+        self._completing: set[str] = set()
         # Counts the aborts, so a download stopped by another job's pause is
         # told apart from a failure.
         self._abort_generation = 0
@@ -724,7 +727,9 @@ class JobManager:
         state = read_job_state(state_path(self.settings.config_dir, repo_id))
         running = self.is_running(repo_id)
         progress = self._progress.get(repo_id)
-        if state is None and not running:
+        if state is None and (not running or repo_id in self._completing):
+            # The manifest is written and the state file removed: the task
+            # only keeps the library's copy current, and the model is archived.
             return None
         requested_revision: str | None = None
         revision: str | None = None
@@ -1416,6 +1421,7 @@ class JobManager:
             self._progress.pop(repo_id, None)
             self._cancel_requested.discard(repo_id)
             self._stop_as.pop(repo_id, None)
+            self._completing.discard(repo_id)
         if not task.cancelled():
             task.exception()  # retrieved, so an unexpected death is not silently swallowed
 
@@ -1473,6 +1479,10 @@ class JobManager:
                 )
         except asyncio.CancelledError:
             # Shutdown ran out of grace and cancelled the task outright.
+            if repo_id in self._completing:
+                # The model is archived and its state file is gone: no job is
+                # left to write down.
+                raise
             state.status = "paused"
             state.error = "stopped at shutdown"
             self._persist(state)
@@ -1547,6 +1557,7 @@ class JobManager:
         # state file goes first, so nothing can see a complete model whose
         # job still exists. A stop between the two leaves a stale copy that
         # the scan at the next start corrects.
+        self._completing.add(repo_id)
         remove_job_state(self.settings.config_dir, repo_id)
         await asyncio.to_thread(
             refresh_detail_cache,
